@@ -216,8 +216,13 @@
     btn.id = BTN_ID;
     btn.type = 'button';
     btn.className = 'baf-ai-fav-btn';
-    btn.textContent = 'AI 收藏';
-    btn.title = '让 AI 帮你选收藏夹';
+    btn.title = 'AI 收藏';
+    // 和 B 站工具栏图标同尺寸的纯图标按钮，不额外占文字宽度
+    btn.innerHTML =
+      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
+      '<path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/>' +
+      '<path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/>' +
+      '</svg>';
     btn.addEventListener('click', onAiFavClick);
     fav.insertAdjacentElement('afterend', btn);
   }

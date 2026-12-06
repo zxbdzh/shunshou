@@ -1,23 +1,27 @@
-/* 与 B 站收藏按钮同系列的样式：同样的圆角、灰度底和 hover 反馈 */
+/* 与 B 站工具栏图标同尺寸的纯图标按钮，不额外占文字宽度 */
 .baf-ai-fav-btn {
-  margin-left: 8px;
-  padding: 0 12px;
-  height: 30px;
-  border: 1px solid #e3e5e7;
-  border-radius: 6px;
-  background: #f1f2f3;
-  color: #18191c;
-  font-size: 13px;
-  line-height: 28px;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 36px;
+  height: 36px;
+  margin: 0 4px;
+  padding: 0;
+  border: 0;
+  border-radius: 50%;
+  background: transparent;
+  color: #61666d;
   cursor: pointer;
+  vertical-align: middle;
 }
 
 .baf-ai-fav-btn:hover {
-  background: #e3e5e7;
+  color: #00aeec;
+  background: rgba(0, 174, 236, 0.08);
 }
 
 .baf-ai-fav-btn:active {
-  background: #d3d5d7;
+  background: rgba(0, 174, 236, 0.16);
 }
 
 /* 建议浮层 */

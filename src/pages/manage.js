@@ -47,26 +47,32 @@
   }
 
   // 所有 B 站接口都在页面上下文里执行（写接口要 Cookie 和 referer）。
-  // 复用已打开的 B 站页面，没有就后台开一个，结束时关掉自己开的那个。
+  // 依次尝试已打开的 B 站页面；扩展更新前打开的旧标签没有内容脚本，跳过它。
   async function withBiliTab(fn) {
-    let tab = (await chrome.tabs.query({ url: BILI_ANY }))[0];
-    let created = null;
-    try {
-      if (!tab) {
-        created = await chrome.tabs.create({ url: 'https://www.bilibili.com/', active: false });
-        await waitForTabComplete(created.id);
-        tab = created;
+    const tabs = await chrome.tabs.query({ url: BILI_ANY });
+    for (const tab of tabs) {
+      try {
+        return await fn(tab);
+      } catch (error) {
+        if (!/Receiving end does not exist|Could not establish connection/i.test(error.message || '')) {
+          throw error;
+        }
       }
-      return await fn(tab);
+    }
+
+    const created = await chrome.tabs.create({ url: 'https://www.bilibili.com/', active: false });
+    try {
+      await waitForTabComplete(created.id);
+      return await fn(created);
     } finally {
-      if (created) chrome.tabs.remove(created.id);
+      chrome.tabs.remove(created.id);
     }
   }
 
   // content script 在 document_idle 注入，刚打开的页面可能还没准备好，连接失败时短暂重试。
   async function callBili(tab, method, args) {
     let lastError = null;
-    for (let attempt = 0; attempt < 6; attempt++) {
+    for (let attempt = 0; attempt < 3; attempt++) {
       try {
         const res = await chrome.tabs.sendMessage(tab.id, { type: 'baf:api', method, args });
         if (!res) {

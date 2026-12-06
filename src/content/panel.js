@@ -15,8 +15,15 @@
 
   function position(el, anchor) {
     const rect = anchor.getBoundingClientRect();
-    el.style.top = `${rect.bottom + window.scrollY + 8}px`;
-    el.style.left = `${Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 332))}px`;
+    const left = Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 332));
+    // 按钮在页面底部时面板向上展开，否则会被视口裁掉
+    const spaceBelow = window.innerHeight - rect.bottom;
+    const height = el.offsetHeight || 220;
+    const top = spaceBelow > height + 16
+      ? rect.bottom + window.scrollY + 8
+      : rect.top + window.scrollY - height - 8;
+    el.style.top = `${Math.max(8, top)}px`;
+    el.style.left = `${left}px`;
   }
 
   function open(anchor) {
