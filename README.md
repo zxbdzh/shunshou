@@ -24,17 +24,18 @@
 
 <table>
   <tr>
-    <td colspan="2" align="center">
+    <td colspan="3" align="center">
       <img src=".github/assets/readme/usage-page.webp" width="100%" alt="B 站视频页收藏按钮旁弹出的候选收藏夹。"><br>
       <sub><b>视频页</b>：在收藏按钮旁点「顺手收了」，按内容给出候选收藏夹和把握程度，点哪条收进哪条。</sub>
     </td>
   </tr>
   <tr valign="top">
-    <td width="50%" align="center">
+    <td width="48%" align="center">
       <img src=".github/assets/readme/usage-menu.webp" width="100%" alt="悬停收藏按钮出现的入口菜单。"><br>
       <sub><b>入口菜单</b>：悬停收藏按钮，多一项「顺手收了」，原按钮行为不变。</sub>
     </td>
-    <td width="50%" align="center">
+    <td width="4%">&nbsp;</td>
+    <td width="48%" align="center">
       <img src=".github/assets/readme/usage-progress.webp" width="100%" alt="判断过程的步骤清单。"><br>
       <sub><b>判断过程</b>：读收藏夹、抓评论、模型初判、联网复判，当前步高亮。</sub>
     </td>
@@ -44,6 +45,7 @@
       <img src=".github/assets/readme/usage-candidates.webp" width="100%" alt="候选收藏夹列表。"><br>
       <sub><b>候选收藏夹</b>：最多三条，点哪条收进哪条，不点就关掉。</sub>
     </td>
+    <td>&nbsp;</td>
     <td align="center">
       <img src=".github/assets/readme/usage-move.webp" width="100%" alt="长按三连后的改夹提示。"><br>
       <sub><b>三连改夹</b>：长按三连后如果别处更合适，提示一键改过去。</sub>
@@ -56,18 +58,15 @@
   <sub><b>弹窗</b>：开关直接收藏、选择联网方式，进设置和管理。</sub>
 </p>
 
-<table>
-  <tr valign="top">
-    <td width="50%" align="center">
-      <img src=".github/assets/readme/options.png" height="280" alt="设置页：模型接入、收藏行为和联网方式。"><br>
-      <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
-    </td>
-    <td width="50%" align="center">
-      <img src=".github/assets/readme/manage.png" height="280" alt="管理页：批量整理和操作历史。"><br>
-      <sub><b>管理页</b>：批量整理先出报告，历史记录可以单条撤销。</sub>
-    </td>
-  </tr>
-</table>
+<p align="center">
+  <img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
+  <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
+</p>
+
+<p align="center">
+  <img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。"><br>
+  <sub><b>管理页</b>：批量整理先出报告，历史记录可以单条撤销。</sub>
+</p>
 
 <p align="center"><sub>以上截图来自登录态的真实 B 站视频页；收藏夹名称、推荐理由、把握程度和接口信息均为演示数据。</sub></p>
 
