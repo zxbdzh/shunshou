@@ -1,10 +1,10 @@
-// 视频页入口：在 B 站收藏按钮后面插入「AI 收藏」。
-// B 站是 SPA，按钮动态渲染，所以用 MutationObserver 等待并去重。
+// 视频页入口：在 B 站收藏按钮后面插入「AI 收藏」，点击后给出建议并确认收藏。
 (function () {
   const BTN_ID = 'baf-ai-fav-btn';
   let scheduled = false;
+  let busy = false;
 
-  // 新版/旧版视频页的收藏按钮结构不同，这里按可见文字找，避免依赖易变的 class。
+  // 新版/旧版视频页的收藏按钮结构不同，按可见文字找，避免依赖易变的 class。
   function findFavButton() {
     const nodes = document.querySelectorAll(
       '.video-toolbar-left-item, .toolbar-left-item-wrap, .video-fav, button'
@@ -17,10 +17,95 @@
     return null;
   }
 
-  function onAiFavClick(event) {
+  function getVideoInfo() {
+    const title =
+      document.querySelector('h1.video-title')?.textContent.trim() ||
+      document.title.replace(/_.*$/, '');
+    const desc = document.querySelector('.desc-info-text')?.textContent.trim() || '';
+    const tags = [...document.querySelectorAll('.tag-panel .tag, .video-tag')]
+      .map(t => t.textContent.trim())
+      .filter(Boolean)
+      .slice(0, 10);
+    const upName = document.querySelector('.up-name, .up-detail-name')?.textContent.trim() || '';
+    const zone = document.querySelector('.video-info-detail .first-line a')?.textContent.trim() || '';
+
+    // 页面初始状态里通常有 aid；收藏接口需要数字稿件号。
+    const aid = globalThis.__INITIAL_STATE__?.aid || null;
+    return { title, desc, tags, upName, zone, aid };
+  }
+
+  async function resolveAid(video) {
+    if (video.aid) return video.aid;
+    const bvid = location.pathname.match(/\/video\/(BV[0-9A-Za-z]+)/)?.[1];
+    if (!bvid) return null;
+    const res = await fetch(
+      `https://api.bilibili.com/x/web-interface/view?bvid=${encodeURIComponent(bvid)}`,
+      { credentials: 'include' }
+    );
+    const json = await res.json();
+    return json.code === 0 ? json.data.aid : null;
+  }
+
+  async function classifyAndShow(panel) {
+    panel.loading('读取你的收藏夹…');
+    const settings = await BAF.storage.getSettings();
+    if (!settings.baseUrl || !settings.model) {
+      panel.error('先在扩展设置里填写模型接口和模型名。');
+      return;
+    }
+
+    const nav = await BAF.api.getNav();
+    const folders = await BAF.api.listFolders(nav.mid);
+    if (!folders.length) {
+      panel.error('账号下还没有收藏夹，先在 B 站建一个。');
+      return;
+    }
+
+    const video = getVideoInfo();
+    const aid = await resolveAid(video);
+    if (!aid) {
+      panel.error('识别不到当前视频的编号，刷新页面再试。');
+      return;
+    }
+
+    const preferences = await BAF.storage.getPreferences();
+    panel.loading('AI 正在判断…');
+    const user = BAF.classify.buildPrompt(video, folders, preferences);
+    const response = await chrome.runtime.sendMessage({
+      type: 'baf:classify',
+      config: settings,
+      system: BAF.classify.SYSTEM,
+      user
+    });
+
+    if (!response || !response.ok) {
+      panel.error(`模型请求失败：${response?.error || '没有响应'}`);
+      return;
+    }
+
+    const suggestion = BAF.classify.parseSuggestion(response.text, folders);
+    if (!suggestion) {
+      panel.error('模型没有给出可用的收藏夹建议，换个模型或稍后再试。');
+      return;
+    }
+
+    panel.suggestion(suggestion, () =>
+      BAF.api.moveResource({ aid, addMediaIds: [suggestion.folderId] })
+    );
+  }
+
+  async function onAiFavClick(event) {
     event.preventDefault();
-    // 真实建议面板在后续包里接入，这里先给出可见反馈。
-    window.dispatchEvent(new CustomEvent('baf:open-panel'));
+    if (busy) return;
+    busy = true;
+    const panel = BAF.panel.open(event.currentTarget);
+    try {
+      await classifyAndShow(panel);
+    } catch (error) {
+      panel.error(error.message || '出错了');
+    } finally {
+      busy = false;
+    }
   }
 
   function ensureButton() {

@@ -7,13 +7,19 @@
   "host_permissions": ["https://www.bilibili.com/*", "https://api.bilibili.com/*"],
   "optional_host_permissions": ["https://*/*"],
   "background": {
-    "service_worker": "src/background/service-worker.js",
-    "type": "module"
+    "service_worker": "src/background/service-worker.js"
   },
   "content_scripts": [
     {
       "matches": ["https://www.bilibili.com/video/*"],
-      "js": ["src/lib/storage.js", "src/content/content.js"],
+      "js": [
+        "src/lib/storage.js",
+        "src/lib/bili-api.js",
+        "src/lib/classify.js",
+        "src/lib/decision.js",
+        "src/content/panel.js",
+        "src/content/content.js"
+      ],
       "css": ["src/content/content.css"],
       "run_at": "document_idle"
     }

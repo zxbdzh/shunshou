@@ -13,10 +13,13 @@ test('使用 Manifest V3 且不申请全站权限', () => {
   assert.deepEqual(manifest.permissions, ['storage', 'activeTab']);
 });
 
-test('视频页内容脚本存在且按依赖顺序注入', () => {
+test('视频页内容脚本存在且依赖按顺序注入', () => {
   const script = manifest.content_scripts[0];
   assert.match(script.matches[0], /bilibili\.com\/video/);
-  assert.deepEqual(script.js, ['src/lib/storage.js', 'src/content/content.js']);
+  // storage 必须最先加载，入口脚本必须最后，其余顺序不锁死。
+  assert.equal(script.js[0], 'src/lib/storage.js');
+  assert.equal(script.js.at(-1), 'src/content/content.js');
+  assert.ok(script.js.includes('src/lib/bili-api.js'));
   for (const file of script.js) {
     assert.ok(existsSync(join(root, file)), `缺少 ${file}`);
   }

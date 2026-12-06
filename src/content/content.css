@@ -19,3 +19,88 @@
 .baf-ai-fav-btn:active {
   background: #d3d5d7;
 }
+
+/* 建议浮层 */
+.baf-panel {
+  position: absolute;
+  z-index: 99999;
+  width: 320px;
+  background: #fff;
+  color: #18191c;
+  border: 1px solid #e3e5e7;
+  border-radius: 8px;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.12);
+  font: 13px/1.6 system-ui, "Microsoft YaHei", sans-serif;
+}
+
+.baf-panel-head {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  padding: 8px 12px;
+  border-bottom: 1px solid #f1f2f3;
+  color: #61666d;
+  font-size: 12px;
+}
+
+.baf-panel-close {
+  border: 0;
+  background: transparent;
+  font-size: 16px;
+  line-height: 1;
+  cursor: pointer;
+  color: #9499a0;
+}
+
+.baf-panel-body {
+  padding: 12px;
+}
+
+.baf-panel-target {
+  font-size: 15px;
+  font-weight: 600;
+  margin-bottom: 2px;
+}
+
+.baf-panel-meta {
+  color: #00aeec;
+  font-size: 12px;
+}
+
+.baf-panel-reason {
+  margin-top: 6px;
+  color: #61666d;
+}
+
+.baf-panel-loading,
+.baf-panel-error {
+  color: #61666d;
+}
+
+.baf-panel-error {
+  color: #f56c6c;
+}
+
+.baf-panel-ok {
+  color: #2e9e5b;
+}
+
+.baf-panel-foot {
+  padding: 0 12px 12px;
+}
+
+.baf-panel-confirm {
+  width: 100%;
+  padding: 7px 0;
+  border: 0;
+  border-radius: 6px;
+  background: #00aeec;
+  color: #fff;
+  font-size: 13px;
+  cursor: pointer;
+}
+
+.baf-panel-confirm:disabled {
+  opacity: 0.6;
+  cursor: default;
+}

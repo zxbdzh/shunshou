@@ -1,0 +1,85 @@
+// 视频页建议面板：轻量浮层，挂在收藏按钮下方。
+(function () {
+  let current = null;
+
+  // 模型输出和页面文字都可能含 HTML，插入前统一转义。
+  const esc = s =>
+    String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+
+  function close() {
+    if (current) {
+      current.remove();
+      current = null;
+    }
+  }
+
+  function position(el, anchor) {
+    const rect = anchor.getBoundingClientRect();
+    el.style.top = `${rect.bottom + window.scrollY + 8}px`;
+    el.style.left = `${Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 332))}px`;
+  }
+
+  function open(anchor) {
+    close();
+    const el = document.createElement('div');
+    el.className = 'baf-panel';
+    el.innerHTML = `
+      <div class="baf-panel-head">
+        <span>AI 建议</span>
+        <button type="button" class="baf-panel-close" aria-label="关闭">×</button>
+      </div>
+      <div class="baf-panel-body"></div>
+      <div class="baf-panel-foot"></div>
+    `;
+    document.body.appendChild(el);
+    position(el, anchor);
+    el.querySelector('.baf-panel-close').addEventListener('click', close);
+    current = el;
+
+    const body = el.querySelector('.baf-panel-body');
+    const foot = el.querySelector('.baf-panel-foot');
+
+    return {
+      loading(text = '正在判断…') {
+        body.innerHTML = `<div class="baf-panel-loading">${esc(text)}</div>`;
+        foot.innerHTML = '';
+      },
+      error(text) {
+        body.innerHTML = `<div class="baf-panel-error">${esc(text)}</div>`;
+        foot.innerHTML = '';
+      },
+      suggestion(item, onConfirm) {
+        const pct = Math.round(item.confidence * 100);
+        body.innerHTML = `
+          <div class="baf-panel-target">${esc(item.folderTitle)}</div>
+          <div class="baf-panel-meta">把握 ${pct}%</div>
+          <div class="baf-panel-reason">${esc(item.reason || '')}</div>
+        `;
+        foot.innerHTML = '';
+        const btn = document.createElement('button');
+        btn.type = 'button';
+        btn.className = 'baf-panel-confirm';
+        btn.textContent = '收藏到这里';
+        btn.addEventListener('click', async () => {
+          btn.disabled = true;
+          btn.textContent = '收藏中…';
+          try {
+            await onConfirm();
+            body.innerHTML = `<div class="baf-panel-ok">已收藏到「${esc(item.folderTitle)}」</div>`;
+            foot.innerHTML = '';
+            setTimeout(close, 1500);
+          } catch (error) {
+            body.innerHTML = `<div class="baf-panel-error">收藏失败：${esc(error.message)}</div>`;
+            btn.disabled = false;
+            btn.textContent = '重试';
+          }
+        });
+        foot.appendChild(btn);
+      },
+      close
+    };
+  }
+
+  globalThis.BAF = globalThis.BAF || {};
+  globalThis.BAF.panel = { open, close };
+})();
