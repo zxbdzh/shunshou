@@ -46,6 +46,21 @@
     });
   }
 
+  // 新开的后台标签要等 content script 注入完成，否则写请求会静默丢失
+  async function waitForBridge(tabId, timeoutMs = 10000) {
+    const start = Date.now();
+    while (Date.now() - start < timeoutMs) {
+      try {
+        const res = await chrome.tabs.sendMessage(tabId, { type: 'baf:ping' });
+        if (res && res.ok) return true;
+      } catch {
+        // 还没注入，继续等
+      }
+      await BAF.rateLimit.delay(300);
+    }
+    return false;
+  }
+
   // 所有 B 站接口都在页面上下文里执行（写接口要 Cookie 和 referer）。
   // 依次尝试已打开的 B 站页面；扩展更新前打开的旧标签没有内容脚本，跳过它。
   async function withBiliTab(fn) {
@@ -63,6 +78,7 @@
     const created = await chrome.tabs.create({ url: 'https://www.bilibili.com/', active: false });
     try {
       await waitForTabComplete(created.id);
+      if (!(await waitForBridge(created.id))) throw new Error('B 站页面没有准备好，稍后再试');
       return await fn(created);
     } finally {
       chrome.tabs.remove(created.id);
@@ -72,7 +88,7 @@
   // content script 在 document_idle 注入，刚打开的页面可能还没准备好，连接失败时短暂重试。
   async function sendToTab(tab, message) {
     let lastError = null;
-    for (let attempt = 0; attempt < 3; attempt++) {
+    for (let attempt = 0; attempt < 5; attempt++) {
       try {
         const res = await chrome.tabs.sendMessage(tab.id, message);
         if (res) return res;
@@ -315,15 +331,37 @@
     setStatus(batchStatusEl, `开始移动 ${selected.length} 条…`);
 
     try {
-      const results = await withBiliTab(tab =>
-        BAF.batch.runMoves(rows, payload => callBili(tab, 'moveResource', [payload]), {
+      const folderId = folderEl.value;
+      const results = await withBiliTab(async tab => {
+        // 先确认 bridge 可用；否则 runMoves 会把连接错误当成单条失败吞掉，没法换标签重试
+        if (!(await waitForBridge(tab.id, 2000))) throw new Error('Receiving end does not exist');
+        return BAF.batch.runMoves(rows, payload => callBili(tab, 'moveResource', [payload]), {
           onProgress: p => setStatus(batchStatusEl, `移动中 ${p.done}/${p.total}…`),
           shouldStop: () => stopRequested
-        })
-      );
+        });
+      });
 
-      const moved = results.filter(r => r.ok);
+      // B 站写接口成功后常会重渲染页面、吞掉 sendMessage 的响应，
+      // 所以不能拿返回值的 ok 当结果，重新拉原收藏夹按 aid 核对真实结果。
+      const remaining = await withBiliTab(async tab => {
+        const all = [];
+        for (let page = 1; page <= 20; page++) {
+          const data = await callBili(tab, 'listFolderContent', [folderId, page, 20]);
+          all.push(...data.items);
+          if (!data.hasMore || !data.items.length) break;
+        }
+        return all;
+      });
+      const remainingAids = new Set(remaining.map(item => String(item.id)));
+
+      const moved = results.filter(r => !remainingAids.has(String(r.aid)));
       const failed = results.length - moved.length;
+      // 把失败原因写回报告行，否则界面只显示「失败 N 条」看不到原因
+      for (const result of results) {
+        if (!remainingAids.has(String(result.aid))) continue;
+        const row = rows.find(r => String(r.aid) === String(result.aid));
+        if (row) row.error = result.error || '移动失败，视频仍在原收藏夹';
+      }
       // 每次成功移动都留痕，之后可以单条撤销；同时取消勾选，避免重复执行。
       for (const row of moved) {
         row.selected = false;

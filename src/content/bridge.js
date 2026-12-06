@@ -6,6 +6,12 @@
   const ALLOWED = ['getNav', 'listFolders', 'listFolderContent', 'moveResource', 'createFolder'];
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    // 管理页新开标签后先 ping，确认 bridge 已注入再发真实请求
+    if (msg?.type === 'baf:ping') {
+      sendResponse({ ok: true });
+      return;
+    }
+
     // 撤销放在全站 bridge 里，管理页借用首页或任意 B 站标签都能执行
     if (msg?.type === 'baf:undo') {
       const payload = { aid: msg.aid, delMediaIds: [msg.folderId] };
