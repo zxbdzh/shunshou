@@ -66,13 +66,43 @@
     }
   }
 
+  // 步骤清单按设置动态生成：关掉评论、关掉联网时少几步，避免进度条空转。
+  function buildSteps(settings) {
+    const steps = ['读取收藏夹'];
+    if (settings.captureComments) steps.push('抓评论');
+    steps.push('模型初判');
+    if (settings.webProvider === 'native') steps.push('联网复判');
+    else if (settings.webProvider === 'tavily' || settings.webProvider === 'anysearch') {
+      steps.push('联网搜索', '模型复判');
+    }
+    steps.push('收藏');
+    return steps;
+  }
+
+  async function requestModel(config, user, webSearch = false) {
+    const response = await chrome.runtime.sendMessage({
+      type: 'baf:classify',
+      config,
+      system: BAF.classify.system(),
+      user,
+      webSearch
+    });
+    if (!response || !response.ok) throw new Error((response && response.error) || '模型没有响应');
+    return response.text;
+  }
+
   async function classifyAndShow(panel) {
-    panel.loading('读取你的收藏夹…');
     const settings = await BAF.storage.getSettings();
     if (!settings.baseUrl || !settings.model) {
       panel.error('先在扩展设置里填写模型接口和模型名。');
       return;
     }
+
+    const steps = buildSteps(settings);
+    // 用游标推进步骤：任何一步失败都停在当前步，用户能看到卡在哪
+    let cursor = 0;
+    const advance = note => panel.progress(steps, ++cursor, note);
+    panel.progress(steps, 0, '读取你的收藏夹…');
 
     let nav;
     try {
@@ -97,27 +127,60 @@
     }
 
     if (settings.captureComments) {
-      panel.loading('读取评论…');
+      advance('读取评论…');
       video.comments = await fetchComments(aid);
     }
 
     const preferences = await BAF.storage.getPreferences();
-    panel.loading('AI 正在判断…');
-    const user = BAF.classify.buildPrompt(video, folders, preferences);
-    const response = await chrome.runtime.sendMessage({
-      type: 'baf:classify',
-      config: settings,
-      system: BAF.classify.system(),
-      user
-    });
-
-    if (!response || !response.ok) {
-      panel.error(`模型请求失败：${response?.error || '没有响应'}`);
+    advance('AI 正在判断…');
+    const basePrompt = BAF.classify.buildPrompt(video, folders, preferences);
+    let plan;
+    try {
+      plan = BAF.classify.parsePlan(await requestModel(settings, basePrompt), folders);
+    } catch (error) {
+      panel.error(`模型请求失败：${error.message}`);
       return;
     }
 
-    const plan = BAF.classify.parsePlan(response.text, folders);
+    // 初判够有把握就不联网，省一次调用；门槛在设置里可调
+    const topConfidence = plan.suggestions[0]?.confidence ?? 0;
+    const skipThreshold = Number(settings.searchSkipThreshold) || 0.85;
+    const wantsSearch = settings.webProvider !== 'off' && topConfidence < skipThreshold;
+
+    if (wantsSearch && settings.webProvider === 'native') {
+      advance('模型联网复核…');
+      try {
+        plan = BAF.classify.parsePlan(await requestModel(settings, basePrompt, true), folders);
+      } catch {
+        // 联网失败不阻塞：退回初判结果继续
+      }
+    } else if (wantsSearch) {
+      advance('搜索网页…');
+      let searchLines = '';
+      try {
+        const apiKey = settings.webProvider === 'tavily' ? settings.webTavilyKey : settings.webAnysearchKey;
+        const res = await chrome.runtime.sendMessage({
+          type: 'baf:search',
+          provider: settings.webProvider,
+          apiKey,
+          query: BAF.websearch.buildQuery(video)
+        });
+        if (res && res.ok) searchLines = BAF.websearch.toPromptLines(res.results);
+      } catch {
+        // 搜索失败按本地判断继续
+      }
+      advance(searchLines ? '结合搜索结果复核…' : '联网失败，按本地判断…');
+      try {
+        const user = BAF.classify.buildPrompt(video, folders, preferences, searchLines);
+        plan = BAF.classify.parsePlan(await requestModel(settings, user), folders);
+      } catch {
+        // 复判失败时保留初判结果
+      }
+    }
+
     const suggestions = plan.suggestions;
+    // 结果出来：前面的步骤全部打勾，停在最后一步等用户点选
+    panel.progress(steps, steps.length - 1, '');
 
     if (!suggestions.length) {
       if (plan.newFolder) {
@@ -173,12 +236,13 @@
     const top = suggestions[0];
     if (!BAF.decision.needsConfirm(top, settings)) {
       // 达到门槛且用户开了开关：跳过确认直接收藏，但一定写历史，方便撤销。
-      panel.loading(`把握 ${Math.round(top.confidence * 100)}%，直接收藏到「${top.folderTitle}」…`);
+      panel.progress(steps, steps.length - 1, `把握 ${Math.round(top.confidence * 100)}%，直接收藏到「${top.folderTitle}」…`);
       try {
         await BAF.api.moveResource({ aid, addMediaIds: [top.folderId] });
         await record(top);
-        panel.loading(`已直接收藏到「${top.folderTitle}」`);
-        setTimeout(() => panel.close(), 1200);
+        // 传 steps.length 表示全部完成，进度条到 100%
+        panel.progress(steps, steps.length, `已直接收藏到「${top.folderTitle}」`);
+        setTimeout(() => panel.close(), 2000);
       } catch (error) {
         panel.error(`自动收藏失败：${error.message}`);
       }

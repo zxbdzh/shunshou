@@ -14,8 +14,8 @@
     return prompts()?.SYSTEM || FALLBACK_SYSTEM;
   }
 
-  function buildPrompt(video, folders, preferences = []) {
-    if (prompts()) return prompts().buildClassifyPrompt(video, folders, preferences);
+  function buildPrompt(video, folders, preferences = [], searchLines = '') {
+    if (prompts()) return prompts().buildClassifyPrompt(video, folders, preferences, searchLines);
     // 没有加载 prompts.js 时的最小回退，保证单独加载也能工作。
     return [
       `视频标题：${video.title || ''}`,
@@ -23,8 +23,11 @@
       `简介：${(video.desc || '').slice(0, 300)}`,
       '我的收藏夹：',
       folders.map(f => `- ${f.title}（${f.media_count || 0} 个视频）`).join('\n'),
+      searchLines ? `联网搜索结果（仅供参考）：\n${searchLines}` : '',
       '请给出建议。'
-    ].join('\n');
+    ]
+      .filter(Boolean)
+      .join('\n');
   }
 
   // 模型可能加代码块或前后缀，这里只取第一个 JSON 对象。

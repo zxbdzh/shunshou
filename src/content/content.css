@@ -220,3 +220,120 @@ html[dark] .baf-ai-menu-item:active,
   color: #61666d;
   margin-top: 2px;
 }
+
+/* 过程面板：顶部细进度条 + 步骤清单，占据原「AI 建议」浮层的位置 */
+.baf-progress {
+  height: 2px;
+  margin: 0 12px;
+  border-radius: 2px;
+  background: #f1f2f3;
+  overflow: hidden;
+}
+
+.baf-progress i {
+  display: block;
+  height: 100%;
+  width: 0;
+  background: #00aeec;
+  transition: width 0.35s ease;
+}
+
+.baf-steps {
+  list-style: none;
+  margin: 8px 12px 0;
+  padding: 0;
+  font-size: 12px;
+  color: #9499a0;
+}
+
+.baf-steps li {
+  position: relative;
+  padding: 3px 0 3px 18px;
+  line-height: 1.5;
+}
+
+/* 空心圆 → 当前步实心脉冲 → 完成后打勾，三种状态一眼能分清 */
+.baf-steps li::before {
+  content: '';
+  position: absolute;
+  left: 3px;
+  top: 8px;
+  width: 8px;
+  height: 8px;
+  border: 1.5px solid #c9ccd0;
+  border-radius: 50%;
+}
+
+.baf-steps li.active {
+  color: #18191c;
+}
+
+.baf-steps li.active::before {
+  border-color: #00aeec;
+  background: #00aeec;
+  animation: baf-pulse 1.1s ease-in-out infinite;
+}
+
+.baf-steps li.done {
+  color: #61666d;
+}
+
+.baf-steps li.done::before {
+  content: '✓';
+  border: 0;
+  background: none;
+  color: #00aeec;
+  font-size: 12px;
+  line-height: 10px;
+  text-align: center;
+}
+
+@keyframes baf-pulse {
+  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 174, 236, 0.45); }
+  50% { box-shadow: 0 0 0 3px rgba(0, 174, 236, 0); }
+}
+
+.baf-step-note {
+  color: #61666d;
+}
+
+/* 深色主题跟随 */
+html[dark] .baf-panel,
+.bili-dark .baf-panel,
+.dark .baf-panel {
+  background: #23262b;
+  color: #e3e5e7;
+  border-color: #2f3238;
+  box-shadow: 0 6px 24px rgba(0, 0, 0, 0.4);
+}
+
+html[dark] .baf-panel-head,
+.bili-dark .baf-panel-head,
+.dark .baf-panel-head {
+  border-bottom-color: #2f3238;
+  color: #9499a0;
+}
+
+html[dark] .baf-progress,
+.bili-dark .baf-progress,
+.dark .baf-progress {
+  background: #2f3238;
+}
+
+html[dark] .baf-steps,
+.bili-dark .baf-steps,
+.dark .baf-steps {
+  color: #7a8088;
+}
+
+html[dark] .baf-steps li.active,
+.bili-dark .baf-steps li.active,
+.dark .baf-steps li.active {
+  color: #e3e5e7;
+}
+
+html[dark] .baf-step-note,
+.bili-dark .baf-step-note,
+.dark .baf-step-note {
+  color: #9499a0;
+}

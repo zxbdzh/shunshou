@@ -22,6 +22,7 @@
         "src/lib/preferences.js",
         "src/lib/prompts.js",
         "src/lib/classify.js",
+        "src/lib/websearch.js",
         "src/lib/decision.js",
         "src/lib/history.js",
         "src/content/panel.js",

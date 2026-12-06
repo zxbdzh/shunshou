@@ -9,7 +9,7 @@
     '只有现有收藏夹明显都不合适时，才把 suggestions 留空并给出 newFolder；否则 newFolder 为 null。'
   ].join('\n');
 
-  function buildClassifyPrompt(video, folders, preferences = []) {
+  function buildClassifyPrompt(video, folders, preferences = [], searchLines = '') {
     const folderLines = folders
       .map(f => `- ${f.title}（${f.media_count || 0} 个视频）`)
       .join('\n');
@@ -31,6 +31,8 @@
       '我的收藏夹：',
       folderLines || '（还没有收藏夹）',
       prefLines ? `\n我的历史偏好：\n${prefLines}` : '',
+      // 联网结果只作参考：搜索摘要可能不准，不能压过标题和标签的直接证据
+      searchLines ? `\n联网搜索结果（仅供参考，可能有噪声）：\n${searchLines}` : '',
       '',
       '请给出建议。'
     ]

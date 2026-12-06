@@ -121,3 +121,22 @@ test('评论摘要只保留前几条并截断', () => {
   assert.equal(text.split(' / ').length, 5);
   assert.ok(text.split(' / ')[0].length <= 80);
 });
+
+test('联网搜索结果拼进提示词并标注仅供参考', () => {
+  const { classify } = load('src/lib/prompts.js', 'src/lib/classify.js');
+  const prompt = classify.buildPrompt(
+    { title: '曼波：快速排序', tags: ['算法'], desc: '' },
+    folders,
+    [],
+    '1. 快速排序 - 维基百科：一种分治排序算法'
+  );
+  assert.match(prompt, /联网搜索结果/);
+  assert.match(prompt, /仅供参考/);
+  assert.match(prompt, /快速排序 - 维基百科/);
+});
+
+test('没有搜索结果时不出现联网段落', () => {
+  const { classify } = load('src/lib/prompts.js', 'src/lib/classify.js');
+  const prompt = classify.buildPrompt({ title: 'T', tags: [], desc: '' }, folders, []);
+  assert.ok(!/联网搜索结果/.test(prompt));
+});

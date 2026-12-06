@@ -32,9 +32,11 @@
     el.className = 'baf-panel';
     el.innerHTML = `
       <div class="baf-panel-head">
-        <span>AI 建议</span>
+        <span>AI 收藏</span>
         <button type="button" class="baf-panel-close" aria-label="关闭">×</button>
       </div>
+      <div class="baf-progress" hidden><i></i></div>
+      <ol class="baf-steps" hidden></ol>
       <div class="baf-panel-body"></div>
       <div class="baf-panel-foot"></div>
     `;
@@ -45,15 +47,46 @@
 
     const body = el.querySelector('.baf-panel-body');
     const foot = el.querySelector('.baf-panel-foot');
+    const stepsEl = el.querySelector('.baf-steps');
+    const barEl = el.querySelector('.baf-progress');
+    const barFill = barEl.querySelector('i');
+    let stepList = null;
+
+    // 过程面板：外层步骤清单 + 顶部细进度条，当前步高亮，完成的打勾。
+    function progress(list, currentIndex, note = '') {
+      if (Array.isArray(list) && list !== stepList) {
+        stepList = list;
+        stepsEl.innerHTML = list.map((s, i) => `<li data-i="${i}">${esc(s)}</li>`).join('');
+        stepsEl.hidden = false;
+        barEl.hidden = false;
+      }
+      if (!stepList) return;
+      const total = stepList.length;
+      const done = Math.min(currentIndex, total);
+      barFill.style.width = `${total ? (done / total) * 100 : 0}%`;
+      stepsEl.querySelectorAll('li').forEach((li, i) => {
+        li.className = i < currentIndex ? 'done' : i === currentIndex ? 'active' : '';
+      });
+      // 备注只占一行，避免过程信息把面板撑高
+      body.innerHTML = note ? `<div class="baf-step-note">${esc(note)}</div>` : '';
+      foot.innerHTML = '';
+    }
+
+    function finishSteps() {
+      if (!stepList) return;
+      barFill.style.width = '100%';
+      stepsEl.querySelectorAll('li').forEach(li => (li.className = 'done'));
+    }
 
     async function confirm(item, onConfirm, btn) {
       btn.disabled = true;
       btn.textContent = '收藏中…';
+      finishSteps();
       try {
         await onConfirm(item);
         body.innerHTML = `<div class="baf-panel-ok">已收藏到「${esc(item.folderTitle)}」</div>`;
         foot.innerHTML = '';
-        setTimeout(close, 1500);
+        setTimeout(close, 2000);
       } catch (error) {
         body.innerHTML = `<div class="baf-panel-error">收藏失败：${esc(error.message)}</div>`;
         btn.disabled = false;
@@ -62,6 +95,7 @@
     }
 
     return {
+      progress,
       loading(text = '正在判断…') {
         body.innerHTML = `<div class="baf-panel-loading">${esc(text)}</div>`;
         foot.innerHTML = '';
@@ -117,11 +151,12 @@
         ok.addEventListener('click', async () => {
           ok.disabled = true;
           ok.textContent = '创建中…';
+          finishSteps();
           try {
             await onConfirm();
             body.innerHTML = `<div class="baf-panel-ok">已创建「${esc(plan.title)}」并收藏</div>`;
             foot.innerHTML = '';
-            setTimeout(close, 1500);
+            setTimeout(close, 2000);
           } catch (error) {
             body.innerHTML = `<div class="baf-panel-error">创建失败：${esc(error.message)}</div>`;
             ok.disabled = false;
