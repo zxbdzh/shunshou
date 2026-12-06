@@ -27,6 +27,11 @@
   <sub><b>完整流程</b>：悬停收藏按钮 → 点「顺手收了」→ 跑完判断 → 点一条候选收进去。</sub>
 </p>
 
+<p align="center">
+  <img src=".github/assets/readme/usage-move.gif" width="100%" alt="长按点赞三连后，扩展判断别的收藏夹更合适并提示一键改过去。"><br>
+  <sub><b>三连分类</b>：长按三连收进夹子后顺手判断，别处更合适就一键改过去。</sub>
+</p>
+
 <table>
   <tr>
     <td colspan="3" align="center">
@@ -45,15 +50,10 @@
       <sub><b>判断过程</b>：读收藏夹、抓评论、模型初判、联网复判，当前步高亮。</sub>
     </td>
   </tr>
-  <tr valign="top">
-    <td align="center">
+  <tr>
+    <td colspan="3" align="center">
       <img src=".github/assets/readme/usage-candidates.webp" width="100%" alt="候选收藏夹列表。"><br>
       <sub><b>候选收藏夹</b>：最多三条，点哪条收进哪条，不点就关掉。</sub>
-    </td>
-    <td>&nbsp;</td>
-    <td align="center">
-      <img src=".github/assets/readme/usage-move.webp" width="100%" alt="长按三连后的分类提示。"><br>
-      <sub><b>三连分类</b>：长按三连收进夹子后顺手判断，别处更合适就一键改过去。</sub>
     </td>
   </tr>
 </table>
