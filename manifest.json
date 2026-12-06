@@ -11,10 +11,14 @@
   },
   "content_scripts": [
     {
+      "matches": ["https://www.bilibili.com/*"],
+      "js": ["src/lib/bili-api.js", "src/content/bridge.js"],
+      "run_at": "document_idle"
+    },
+    {
       "matches": ["https://www.bilibili.com/video/*"],
       "js": [
         "src/lib/storage.js",
-        "src/lib/bili-api.js",
         "src/lib/prompts.js",
         "src/lib/classify.js",
         "src/lib/decision.js",

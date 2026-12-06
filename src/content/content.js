@@ -186,11 +186,13 @@
   }
 
   // 管理页无法直接读 B 站 cookie，撤销写操作转到这里执行。
-  // 只做「从收藏夹移除」，不新增目标夹，避免撤销变成二次收藏。
+  // backFolderId 存在表示撤销的是「移动」：移回原夹；否则只从该收藏夹移除。
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     if (msg?.type !== 'baf:undo') return;
+    const payload = { aid: msg.aid, delMediaIds: [msg.folderId] };
+    if (msg.backFolderId) payload.addMediaIds = [msg.backFolderId];
     BAF.api
-      .moveResource({ aid: msg.aid, delMediaIds: [msg.folderId] })
+      .moveResource(payload)
       .then(() => sendResponse({ ok: true }))
       .catch(error => sendResponse({ ok: false, error: error.message }));
     return true; // 异步回复，保持消息通道打开

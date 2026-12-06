@@ -13,14 +13,18 @@ test('使用 Manifest V3 且不申请全站权限', () => {
   assert.deepEqual(manifest.permissions, ['storage', 'activeTab']);
 });
 
-test('视频页内容脚本存在且依赖按顺序注入', () => {
-  const script = manifest.content_scripts[0];
+test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () => {
+  // 全站条目负责给管理页当接口宿主；必须排在视频页条目之前，保证 BAF.api 已就绪。
+  const bridge = manifest.content_scripts[0];
+  assert.match(bridge.matches[0], /bilibili\.com\/\*/);
+  assert.deepEqual(bridge.js, ['src/lib/bili-api.js', 'src/content/bridge.js']);
+
+  const script = manifest.content_scripts[1];
   assert.match(script.matches[0], /bilibili\.com\/video/);
   // storage 必须最先加载，入口脚本必须最后，其余顺序不锁死。
   assert.equal(script.js[0], 'src/lib/storage.js');
   assert.equal(script.js.at(-1), 'src/content/content.js');
-  assert.ok(script.js.includes('src/lib/bili-api.js'));
-  for (const file of script.js) {
+  for (const file of [...bridge.js, ...script.js]) {
     assert.ok(existsSync(join(root, file)), `缺少 ${file}`);
   }
 });

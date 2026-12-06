@@ -59,11 +59,12 @@ test('标记撤销后该条 undone 为 true，其余不变', async () => {
   assert.equal(list.find(x => x.videoTitle === 'b').undone, false);
 });
 
-test('只有带 aid 和目标收藏夹且未撤销的收藏记录可撤销', async () => {
+test('收藏记录和带回原夹的移动记录可撤销', async () => {
   const history = loadHistory();
   assert.equal(history.canUndo({ type: 'favorite', aid: 1, folderId: 2, undone: false }), true);
   assert.equal(history.canUndo({ type: 'favorite', aid: 1, folderId: 2, undone: true }), false);
   assert.equal(history.canUndo({ type: 'favorite', aid: 1, undone: false }), false);
+  assert.equal(history.canUndo({ type: 'move', aid: 1, folderId: 2, fromFolderId: 3, undone: false }), true);
   assert.equal(history.canUndo({ type: 'move', aid: 1, folderId: 2, undone: false }), false);
   assert.equal(history.canUndo(null), false);
 });

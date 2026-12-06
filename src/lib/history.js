@@ -36,9 +36,12 @@
     return read().then(items => write(items.map(item => (item.id === id ? { ...item, undone: true } : item))));
   }
 
-  // 只有拿到 aid 和目标收藏夹的收藏记录才能精确回退；其它类型暂时不支持撤销。
+  // 收藏记录只要有 aid 和目标夹就能移出；移动记录还需要原夹才能移回去。
   function canUndo(item) {
-    return Boolean(item && !item.undone && item.type === 'favorite' && item.aid && item.folderId);
+    if (!item || item.undone || !item.aid || !item.folderId) return false;
+    if (item.type === 'favorite') return true;
+    if (item.type === 'move') return Boolean(item.fromFolderId);
+    return false;
   }
 
   globalThis.BAF = globalThis.BAF || {};

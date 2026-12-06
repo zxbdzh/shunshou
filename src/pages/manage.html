@@ -9,13 +9,19 @@
   body { font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; margin: 0; padding: 20px 24px; color: #18191c; background: #fff; }
   header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
   h1 { font-size: 17px; margin: 0; }
+  h2 { font-size: 15px; margin: 24px 0 10px; }
   a { color: #0066cc; text-decoration: none; font-size: 13px; }
   a:hover { text-decoration: underline; }
   p.hint { color: #61666d; margin: 0 0 14px; font-size: 13px; }
-  #status { min-height: 20px; margin: 0 0 10px; font-size: 13px; }
-  #status.err { color: #d03050; }
-  #status.ok { color: #1a7f37; }
-  .empty { padding: 36px; text-align: center; color: #9499a0; border: 1px dashed #e3e5e7; border-radius: 8px; }
+  .status { min-height: 20px; margin: 6px 0 10px; font-size: 13px; }
+  .status.err { color: #d03050; }
+  .status.ok { color: #1a7f37; }
+  .empty { padding: 32px; text-align: center; color: #9499a0; border: 1px dashed #e3e5e7; border-radius: 8px; }
+  .toolbar { display: flex; gap: 8px; align-items: center; }
+  select { padding: 5px 8px; border: 1px solid #e3e5e7; border-radius: 6px; background: #fff; min-width: 220px; }
+  button { font: inherit; font-size: 13px; padding: 5px 14px; border: 1px solid #e3e5e7; border-radius: 6px; background: #f1f2f3; cursor: pointer; }
+  button.primary { background: #00aeec; border-color: #00aeec; color: #fff; }
+  button:disabled { opacity: .55; cursor: default; }
   ul { list-style: none; margin: 0; padding: 0; border: 1px solid #e3e5e7; border-radius: 8px; overflow: hidden; }
   li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #f1f2f3; }
   li:last-child { border-bottom: 0; }
@@ -24,9 +30,17 @@
   .sub { color: #9499a0; font-size: 12px; }
   .tag { flex: 0 0 auto; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #f1f2f3; color: #61666d; }
   .tag.done { background: #fff1f0; color: #d03050; }
-  button.undo { flex: 0 0 auto; font: inherit; font-size: 13px; padding: 3px 12px; border: 1px solid #0066cc; color: #0066cc; background: #fff; border-radius: 6px; cursor: pointer; }
+  button.undo { flex: 0 0 auto; border-color: #0066cc; color: #0066cc; background: #fff; padding: 3px 12px; }
   button.undo:hover { background: #e8f3ff; }
-  button.undo:disabled { border-color: #e3e5e7; color: #c9ccd0; background: #fafafa; cursor: default; }
+  .report-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
+  .report-head span { flex: 1; color: #61666d; font-size: 13px; }
+  table { width: 100%; border-collapse: collapse; font-size: 13px; }
+  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f1f2f3; vertical-align: top; }
+  th { font-weight: 500; color: #61666d; background: #fafafa; }
+  td.c-title { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  td.c-reason { color: #61666d; }
+  td.c-conf { white-space: nowrap; }
+  input[type=checkbox] { width: 15px; height: 15px; }
 </style>
 </head>
 <body>
@@ -34,10 +48,38 @@
     <h1>AI 收藏管理</h1>
     <a href="settings.html">设置</a>
   </header>
-  <p class="hint">这里记录 AI 每一次收藏。点「撤销」会把视频从当时的收藏夹移出。</p>
-  <p id="status"></p>
+  <p class="hint">批量整理会先把整个收藏夹分类成报告，你勾选后才会移动；下面的历史记录可以单条撤销。</p>
+
+  <h2>批量整理</h2>
+  <div class="toolbar">
+    <select id="folder" disabled><option>读取收藏夹…</option></select>
+    <button id="scan" disabled>扫描并生成报告</button>
+    <button id="apply" class="primary" hidden>执行勾选</button>
+    <button id="stop" hidden>停止</button>
+  </div>
+  <p class="status" id="batch-status"></p>
+  <div id="report" hidden>
+    <div class="report-head">
+      <span id="report-summary"></span>
+    </div>
+    <table>
+      <thead>
+        <tr><th></th><th>视频</th><th>建议收藏夹</th><th>把握</th><th>理由</th></tr>
+      </thead>
+      <tbody id="report-body"></tbody>
+    </table>
+  </div>
+
+  <h2>操作历史</h2>
+  <p class="status" id="history-status"></p>
   <div class="empty" id="empty">还没有操作记录</div>
   <ul id="list" hidden></ul>
+
+  <script src="../lib/storage.js"></script>
+  <script src="../lib/prompts.js"></script>
+  <script src="../lib/classify.js"></script>
+  <script src="../lib/rate-limit.js"></script>
+  <script src="../lib/batch.js"></script>
   <script src="../lib/history.js"></script>
   <script src="manage.js"></script>
 </body>
