@@ -54,17 +54,17 @@
 </table>
 
 <p align="center">
-  <img src=".github/assets/readme/popup.png" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。"><br>
+  <img src=".github/assets/readme/popup.webp" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。"><br>
   <sub><b>弹窗</b>：开关直接收藏、选择联网方式，进设置和管理。</sub>
 </p>
 
 <p align="center">
-  <img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
+  <img src=".github/assets/readme/options.webp" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
   <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
 </p>
 
 <p align="center">
-  <img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。"><br>
+  <img src=".github/assets/readme/manage.webp" width="100%" alt="管理页：批量整理和操作历史。"><br>
   <sub><b>管理页</b>：批量整理先出报告，历史记录可以单条撤销。</sub>
 </p>
 
