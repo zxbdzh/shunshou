@@ -75,16 +75,21 @@
     };
   }
 
-  // 滑块的值实时显示在标签右侧
+  // 滑块：同步右上角百分比，并把已选比例写进 --fill，供轨道渐变画出蓝色已选段
   function bindRange(input, out) {
     const update = () => {
-      out.textContent = `${Math.round(Number(input.value) * 100)}%`;
+      const value = Number(input.value);
+      const min = Number(input.min) || 0;
+      const max = Number(input.max) || 1;
+      out.textContent = `${Math.round(value * 100)}%`;
+      input.style.setProperty('--fill', `${((value - min) / (max - min)) * 100}%`);
     };
     input.addEventListener('input', update);
     update();
+    return update;
   }
-  bindRange($('threshold'), $('thresholdOut'));
-  bindRange($('searchSkip'), $('searchSkipOut'));
+  const syncThreshold = bindRange($('threshold'), $('thresholdOut'));
+  const syncSkip = bindRange($('searchSkip'), $('searchSkipOut'));
 
   // 只有选了对应服务商才显示密钥输入，避免满屏无关字段
   function syncWebFields() {
@@ -131,7 +136,7 @@
     $('apiKey').value = s.apiKey;
     $('model').value = s.model;
     $('threshold').value = s.confidenceThreshold;
-    $('thresholdOut').textContent = `${Math.round(s.confidenceThreshold * 100)}%`;
+    syncThreshold();
     $('autoFavorite').checked = s.autoFavorite;
     $('captureComments').checked = s.captureComments;
     // 老数据没有这个字段时按默认允许处理，和 storage DEFAULTS 保持一致
@@ -146,7 +151,7 @@
     $('webTavilyKey').value = s.webTavilyKey;
     $('webAnysearchKey').value = s.webAnysearchKey;
     $('searchSkip').value = s.searchSkipThreshold;
-    $('searchSkipOut').textContent = `${Math.round(s.searchSkipThreshold * 100)}%`;
+    syncSkip();
     syncWebFields();
   }
 

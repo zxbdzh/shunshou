@@ -67,10 +67,16 @@
 
   select {
     max-width: 132px;
-    padding: 6px 8px;
+    padding: 6px 26px 6px 8px;
     border: 1px solid var(--line); border-radius: 7px;
-    background: var(--panel); color: var(--text);
+    background-color: var(--panel); color: var(--text);
     font: inherit; font-size: 12px; outline: none;
+    appearance: none;
+    -webkit-appearance: none;
+    /* 系统箭头在深色下配色不受控，统一换成自绘的 */
+    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%239499a0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
+    background-repeat: no-repeat;
+    background-position: right 9px center;
   }
   select:focus { border-color: var(--brand); }
 
