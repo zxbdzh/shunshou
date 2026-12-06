@@ -52,10 +52,11 @@
       return;
     }
     box.innerHTML = '';
-    // 只展示最近 5 条，完整数据留在存储里。
-    for (const item of list.slice(-5).reverse()) {
+    // 按收藏夹聚合，只展示最常用的 5 个，完整数据留在存储里。
+    for (const entry of BAF.preferences.aggregate(list).slice(0, 5)) {
       const line = document.createElement('div');
-      line.textContent = `${item.videoTitle || '视频'} → ${item.folderTitle || '收藏夹'}`;
+      const samples = entry.samples.length ? `（${entry.samples.join('、')}）` : '';
+      line.textContent = `「${entry.folderTitle}」被改选 ${entry.count} 次${samples}`;
       box.appendChild(line);
     }
   }

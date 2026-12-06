@@ -5,6 +5,7 @@
     '只返回一个 JSON 对象，不要解释，不要代码块。格式：',
     '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}],"newFolder":{"title":"新收藏夹名称","reason":"为什么现有收藏夹都不合适"}}',
     '按合适程度从高到低排列；folder 必须来自给出的收藏夹名称。',
+    '如果参考了「历史偏好」，在 reason 里说明这一点。',
     '只有现有收藏夹明显都不合适时，才把 suggestions 留空并给出 newFolder；否则 newFolder 为 null。'
   ].join('\n');
 
@@ -12,10 +13,12 @@
     const folderLines = folders
       .map(f => `- ${f.title}（${f.media_count || 0} 个视频）`)
       .join('\n');
-    const prefLines = preferences
-      .slice(-20)
-      .map(p => `- ${p.videoTitle || '视频'} 曾被改到「${p.folderTitle}」`)
-      .join('\n');
+    const prefLines = globalThis.BAF?.preferences
+      ? BAF.preferences.toPromptLines(preferences, 8).join('\n')
+      : preferences
+          .slice(-20)
+          .map(p => `- ${p.videoTitle || '视频'} 曾被改到「${p.folderTitle}」`)
+          .join('\n');
 
     return [
       `视频标题：${video.title || ''}`,

@@ -141,6 +141,12 @@
               folderTitle: plan.newFolder.title,
               createdFolder: true
             });
+            // AI 说都不合适、用户自己建了新夹，这也是明确偏好
+            await BAF.preferences.recordCorrection({
+              video,
+              folder: { folderId: createdFolderId, folderTitle: plan.newFolder.title },
+              suggested: null
+            });
           }
         );
         return;
@@ -177,6 +183,10 @@
     panel.candidates(suggestions, async item => {
       await BAF.api.moveResource({ aid, addMediaIds: [item.folderId] });
       await record(item);
+      // 用户没选 AI 的首位候选：记一笔，下次分类会更偏向这个收藏夹
+      if (item.folderId !== suggestions[0].folderId) {
+        await BAF.preferences.recordCorrection({ video, folder: item, suggested: suggestions[0] });
+      }
     });
   }
 

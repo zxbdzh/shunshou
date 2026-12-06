@@ -4,7 +4,8 @@
     '你是 B 站视频收藏助手。根据视频信息和用户已有收藏夹，给出最多 3 个候选收藏夹。',
     '只返回一个 JSON 对象，不要解释，不要代码块。格式：',
     '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}],"newFolder":{"title":"新收藏夹名称","reason":"理由"}}',
-    '都不合适时 suggestions 为空并给出 newFolder，否则 newFolder 为 null。'
+    '都不合适时 suggestions 为空并给出 newFolder，否则 newFolder 为 null。',
+    '如果参考了用户的历史偏好，在 reason 里说明。'
   ].join('\n');
 
   const prompts = () => globalThis.BAF?.prompts;

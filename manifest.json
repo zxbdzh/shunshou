@@ -19,6 +19,7 @@
       "matches": ["https://www.bilibili.com/video/*"],
       "js": [
         "src/lib/storage.js",
+        "src/lib/preferences.js",
         "src/lib/prompts.js",
         "src/lib/classify.js",
         "src/lib/decision.js",
