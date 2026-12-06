@@ -14,11 +14,15 @@
   const TIMEOUT_MS = 8000;
 
   // 只用公开的视频信息拼查询词，不带任何账号数据。
+  // 统一压掉换行和多余空白：简介里常有换行，整段塞进查询会被服务端判成无效词。
   function buildQuery(video) {
-    const parts = [video.title || ''];
-    if (video.upName) parts.push(video.upName);
-    if (Array.isArray(video.tags) && video.tags.length) parts.push(video.tags.slice(0, 5).join(' '));
-    if (video.desc) parts.push(String(video.desc).slice(0, 100));
+    const clean = s => String(s || '').replace(/\s+/g, ' ').trim();
+    const parts = [clean(video.title)];
+    if (video.upName) parts.push(clean(video.upName));
+    if (Array.isArray(video.tags) && video.tags.length) {
+      parts.push(clean(video.tags.slice(0, 5).join(' ')));
+    }
+    if (video.desc) parts.push(clean(video.desc).slice(0, 100));
     return parts.filter(Boolean).join(' ').slice(0, 300);
   }
 
@@ -70,6 +74,7 @@
   async function anysearch(query, apiKey) {
     const json = await postJson('https://api.anysearch.com/v1/search', apiKey, { query, max_results: 5 });
     const list = (json.data && json.data.results) || [];
+    // 空结果交给调用方降级重搜，这里不抛错，避免把「没搜到」当成「服务故障」
     return list.map(r => ({
       title: r.title || '',
       url: r.url || '',

@@ -179,8 +179,23 @@
         });
         if (res && res.ok) {
           searchLines = BAF.websearch.toPromptLines(res.results);
-          // 请求成功但没搜到，和「请求失败」是两件事，文案要分开
-          if (!searchLines) searchNote = '没有搜到相关网页';
+          if (!searchLines) {
+            // 整段查询（标题+标签+简介）偶尔会被服务端判成无效词，用标题再搜一次
+            panel.progress(steps, cursor, '换个短查询再搜…');
+            try {
+              const retry = await chrome.runtime.sendMessage({
+                type: 'baf:search',
+                provider: settings.webProvider,
+                apiKey,
+                query: (video.title || '').slice(0, 60)
+              });
+              if (retry && retry.ok) searchLines = BAF.websearch.toPromptLines(retry.results);
+            } catch {
+              // 降级失败就按本地判断继续，不额外打断
+            }
+            // 请求成功但没搜到，和「请求失败」是两件事，文案要分开
+            if (!searchLines) searchNote = '没有搜到相关网页';
+          }
         } else {
           searchNote = (res && res.error) || '搜索服务没有响应';
         }
