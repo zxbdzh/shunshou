@@ -1,39 +1,85 @@
+<div align="center">
+
+<img src=".github/assets/readme/banner.png" width="100%" alt="B站 AI 收藏：让收藏夹自己决定该收什么。" />
+
 # B站 AI 收藏
 
-在 B 站视频页的收藏按钮旁加一个「AI 收藏」，由你自己配置的大模型根据视频内容和已有收藏夹给出建议，确认后收藏；也可以在管理页批量整理已经收藏的视频。
+**让收藏夹自己决定该收什么。**
+
+在 B 站视频页的收藏按钮旁接上你自己的大模型，按视频内容推荐收藏夹。<br />
+确认后收藏；长按三连收进夹子后，还能提醒你要不要换个更合适的地方。
+
+[下载安装](#安装) · [快速开始](#快速开始) · [功能](#功能) · [配置模型](#配置模型) · [隐私与权限](#隐私与权限) · [开发](#开发)
+
+[![Release](https://img.shields.io/github/v/release/zxbdzh/bili-ai-favorite?style=flat-square&color=00aeec&label=release)](https://github.com/zxbdzh/bili-ai-favorite/releases/latest)
+[![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-242428?style=flat-square&logo=googlechrome&logoColor=white)](#安装)
+[![Edge](https://img.shields.io/badge/Edge-Chromium-242428?style=flat-square&logo=microsoftedge&logoColor=white)](#安装)
+[![原创](https://img.shields.io/badge/原创-zxbdzh-242428?style=flat-square)](https://github.com/zxbdzh/bili-ai-favorite)
+
+</div>
+
+<img src=".github/assets/readme/panel-demo.png" width="100%" alt="视频页收藏建议面板与三连后改夹提示。" />
+
+<p align="center"><sub>界面示例；视频、收藏夹与判断结果均为演示数据。</sub></p>
 
 ## 功能
 
-- **视频页建议**：读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
-- **高置信度直接收藏**：默认关闭。开启后把握达到阈值的建议会跳过确认直接收藏，并写进操作历史。
-- **可撤销**：每次收藏和移动都留一条记录，管理页可以单条撤销，移回原收藏夹。
-- **批量整理**：选一个收藏夹，先逐条分类出报告，勾选后限速移动，可随时停止。
-- **新建收藏夹**：现有收藏夹都不合适时给出新建建议，显示将创建的名称，确认后才创建。
-- **记住纠正**：你手动改选别的收藏夹后，后续建议会偏向你的习惯。
+- **看完就收，不用翻收藏夹。** 在视频页的收藏按钮旁点「AI 收藏」，模型读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
+- **三连之后还能补救。** 长按点赞三连把视频收进夹子后，如果模型觉得别处更合适，就在收藏按钮旁提示一句，点一下直接改过去，不打断 B 站原本的操作。
+- **拿不准就自己定。** 把握达到门槛的建议可以跳过确认直接收藏（默认关闭）。每次收藏和移动都会留记录，管理页可以随时撤销。
+- **一次整理一整夹。** 选一个收藏夹，先逐条分类出报告，勾选后再限速移动，中途可以停。
+- **该新建就新建。** 现有收藏夹都不合适时，模型会给出新建建议，显示名称和当前数量，你确认后才会创建。
+- **越用越合手。** 你手动改选别的收藏夹后，后续建议会跟着你的习惯调整。
+- **需要时再联网。** 可选接入 Tavily 或 AnySearch，用公开网页信息辅助判断；不开启就只用视频本身的信息。
 
-## 安装（本地加载）
+## 安装
 
-1. 打开 Chrome 或 Edge 的扩展管理页（`chrome://extensions`），开启「开发者模式」。
-2. 点「加载已解压的扩展程序」，选择本仓库根目录。
-3. 点工具栏里的扩展图标打开设置，填写模型接口。
+扩展目前通过 GitHub Releases 分发，不经过应用商店。
+
+1. 打开 [Releases](https://github.com/zxbdzh/bili-ai-favorite/releases/latest)，下载最新的 `bili-ai-favorite-<版本>.zip` 并解压。
+2. 打开 Chrome 或 Edge 的扩展管理页（`chrome://extensions`），开启「开发者模式」。
+3. 点「加载已解压的扩展程序」，选择解压后的目录。
+4. 点工具栏里的扩展图标打开设置，填写模型接口。
+
+也可以直接克隆仓库，加载仓库根目录。
+
+## 快速开始
+
+1. **填好模型。** 在设置页选择接口协议，填写接口地址、API Key 和模型名，点「测试连接」确认能通。
+2. **收藏一支视频。** 打开任意 B 站视频页，把鼠标移到收藏按钮上，点「AI 收藏」。面板会先显示判断步骤，再列出候选收藏夹。
+3. **确认结果。** 点哪个候选就收进哪个，也可以直接关掉面板不收藏。之后在设置页右上角「管理记录」里可以撤销。
+4. **按需打开三连提示。** 首次打开扩展时会问一次；之后可以在设置里的「收藏行为」中随时开关。
 
 ## 配置模型
 
-支持四种协议：
+支持四种接口协议，按你的服务选择即可：
 
 | 协议 | 适用 |
 | --- | --- |
-| OpenAI Chat Completions | 大多数兼容 OpenAI 的中转和自建服务 |
+| OpenAI Chat Completions | 大多数兼容 OpenAI 的中转服务和自建服务 |
 | OpenAI Responses | 支持 Responses API 的服务 |
 | Anthropic Messages | Claude 系列 |
 | Google Gemini | Gemini 系列 |
 
-填写接口地址、API Key 和模型名，点「测试连接」。保存时浏览器会询问该接口域名的访问权限，这是为了发模型请求；Key 只保存在本机。
+<details>
+<summary><strong>接口地址怎么填</strong></summary>
 
-## 使用
+填到服务根路径即可，扩展会自己拼接后续路径。例如：
 
-- **单条收藏**：视频页收藏按钮旁点「AI 收藏」。
-- **批量整理 / 撤销**：设置页右上角「管理记录」。
+- OpenAI 兼容服务：`https://api.example.com/v1`
+- Anthropic：`https://api.anthropic.com`
+- Gemini：`https://generativelanguage.googleapis.com`
+
+保存时浏览器会询问该域名的访问权限，这是为了发模型请求。API Key 只保存在本机浏览器里。
+
+</details>
+
+## 隐私与权限
+
+- 扩展只在你打开 B 站视频页时工作，不会在后台浏览其他网站。
+- 发送给模型的是视频公开信息和你当前收藏夹的名称；不会发送你的账号、Cookie 或浏览记录。
+- API Key 和搜索服务的 Key 保存在本机浏览器存储里，不经过任何第三方服务器。
+- 权限逐项说明见 [docs/permissions.md](docs/permissions.md)，数据范围见 [PRIVACY.md](PRIVACY.md)。
 
 ## 开发
 
@@ -41,15 +87,33 @@
 npm test
 ```
 
-测试只覆盖纯逻辑（解析、限流、批量、存储、接口参数），不发起真实网络请求。
+测试覆盖解析、限流、批量参数、存储和接口请求格式，不发起真实网络请求。
 
-## 权限与隐私
+<details>
+<summary><strong>目录结构</strong></summary>
 
-- 权限逐项说明见 [docs/permissions.md](docs/permissions.md)
-- 发送给模型的信息范围和 Key 的存放位置见 [PRIVACY.md](PRIVACY.md)
+```text
+src/
+  background/   service worker：模型请求、搜索请求
+  content/      视频页内容脚本：入口菜单、建议面板、三连提示
+  lib/          协议适配、提示词、分类解析、收藏夹接口、历史记录
+  pages/        popup、设置页、批量管理页
+  assets/       图标
+tests/          纯逻辑单元测试
+```
 
-## 已知限制
+</details>
 
-- 批量分类只用收藏列表里的标题、简介和 UP 主，不逐条抓标签和评论，判断依据比单视频页弱。
-- 收藏夹数量上限以 B 站接口实际返回为准，插件不写死数字。
-- 撤销需要借用一个 B 站页面；没有打开的 B 站页面时会临时在后台开一个，用完即关。
+## 反馈
+
+遇到问题或有想法，欢迎在 [Issues](https://github.com/zxbdzh/bili-ai-favorite/issues) 里说。反馈时附上扩展版本、浏览器版本和复现步骤，会更容易定位。
+
+如果它帮你省了几次纠结，点个 **Star** 就好。
+
+## 原创说明
+
+本项目为原创作品，界面和实现均为独立完成，没有基于其他项目改写。
+
+---
+
+B站 AI 收藏不是哔哩哔哩官方产品，与哔哩哔哩无隶属关系。
