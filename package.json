@@ -1,0 +1,10 @@
+{
+  "name": "bili-ai-favorite",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "description": "B 站 AI 收藏浏览器扩展",
+  "scripts": {
+    "test": "node --test"
+  }
+}
