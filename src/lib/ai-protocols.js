@@ -36,58 +36,76 @@
     return json;
   }
 
-  function requestFor(protocol, config, system, user) {
+  // 服务商内置联网工具的写法各不相同，统一在这里映射。
+  function webTool(protocol, config) {
+    if (protocol === 'chat') return { type: config.webSearchTool || 'web_search' };
+    if (protocol === 'responses') return { type: 'web_search' };
+    if (protocol === 'anthropic') return { type: 'web_search_20250305', name: 'web_search' };
+    if (protocol === 'gemini') return { google_search: {} };
+    return null;
+  }
+
+  function requestFor(protocol, config, system, user, webSearch = false) {
     const { baseUrl, apiKey, model } = config;
+    const tool = webSearch ? webTool(protocol, config) : null;
 
     if (protocol === 'chat') {
+      const body = {
+        model,
+        messages: [
+          { role: 'system', content: system },
+          { role: 'user', content: user }
+        ]
+      };
+      if (tool) body.tools = [tool];
       return {
         url: joinUrl(baseUrl, '/chat/completions'),
         headers: { authorization: `Bearer ${apiKey}` },
-        body: {
-          model,
-          messages: [
-            { role: 'system', content: system },
-            { role: 'user', content: user }
-          ]
-        }
+        body
       };
     }
 
     if (protocol === 'responses') {
+      const body = {
+        model,
+        input: [
+          { role: 'system', content: [{ type: 'input_text', text: system }] },
+          { role: 'user', content: [{ type: 'input_text', text: user }] }
+        ]
+      };
+      if (tool) body.tools = [tool];
       return {
         url: joinUrl(baseUrl, '/responses'),
         headers: { authorization: `Bearer ${apiKey}` },
-        body: {
-          model,
-          input: [
-            { role: 'system', content: [{ type: 'input_text', text: system }] },
-            { role: 'user', content: [{ type: 'input_text', text: user }] }
-          ]
-        }
+        body
       };
     }
 
     if (protocol === 'anthropic') {
+      const body = {
+        model,
+        max_tokens: 1024,
+        system,
+        messages: [{ role: 'user', content: user }]
+      };
+      if (tool) body.tools = [tool];
       return {
         url: joinUrl(baseUrl, '/messages'),
         headers: { 'x-api-key': apiKey, 'anthropic-version': '2023-06-01' },
-        body: {
-          model,
-          max_tokens: 1024,
-          system,
-          messages: [{ role: 'user', content: user }]
-        }
+        body
       };
     }
 
     if (protocol === 'gemini') {
+      const body = {
+        systemInstruction: { parts: [{ text: system }] },
+        contents: [{ role: 'user', parts: [{ text: user }] }]
+      };
+      if (tool) body.tools = [tool];
       return {
         url: joinUrl(baseUrl, `/models/${encodeURIComponent(model)}:generateContent?key=${encodeURIComponent(apiKey)}`),
         headers: {},
-        body: {
-          systemInstruction: { parts: [{ text: system }] },
-          contents: [{ role: 'user', parts: [{ text: user }] }]
-        }
+        body
       };
     }
 
@@ -116,16 +134,35 @@
     return '';
   }
 
-  async function callModel(config, { system, user }) {
+  // 只有「服务商不认识联网工具」这一类失败才降级重试；密钥错误、超时重发
+  // 也不会有不同结果，只会白付一次请求。
+  function isToolUnsupported(error) {
+    if (!(error instanceof AIError)) return false;
+    const text = `${error.detail || ''} ${error.message || ''}`.toLowerCase();
+    if (!/tool|web_search|websearch|google_search/.test(text)) return false;
+    return error.status == null || [400, 404, 422, 500].includes(error.status);
+  }
+
+  async function callModel(config, { system, user, webSearch = false } = {}) {
     if (!config.baseUrl) throw new AIError('还没有填写接口地址');
     if (!config.model) throw new AIError('还没有填写模型名');
-    const { url, headers, body } = requestFor(config.protocol, config, system, user);
-    const json = await postJson(url, body, headers);
-    const text = textFrom(config.protocol, json);
-    if (!text.trim()) throw new AIError('模型返回了空内容');
-    return { text, raw: json };
+
+    const send = async useWeb => {
+      const { url, headers, body } = requestFor(config.protocol, config, system, user, useWeb);
+      const json = await postJson(url, body, headers);
+      const text = textFrom(config.protocol, json);
+      if (!text.trim()) throw new AIError('模型返回了空内容');
+      return { text, raw: json };
+    };
+
+    try {
+      return await send(webSearch);
+    } catch (error) {
+      if (webSearch && isToolUnsupported(error)) return send(false);
+      throw error;
+    }
   }
 
   globalThis.BAF = globalThis.BAF || {};
-  globalThis.BAF.ai = { AIError, callModel, requestFor, textFrom };
+  globalThis.BAF.ai = { AIError, callModel, requestFor, textFrom, isToolUnsupported };
 })();

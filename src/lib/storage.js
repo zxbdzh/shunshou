@@ -11,7 +11,15 @@
     confidenceThreshold: 0.8, // 高置信度直接收藏的门槛，默认 0.8
     autoFavorite: false,      // 默认关闭，必须由用户主动开启
     captureComments: true,
-    captureDanmaku: false
+    captureDanmaku: false,
+    // 联网方式：off 不联网；native 用服务商自带联网；tavily / anysearch 先搜再拼提示词
+    webProvider: 'native',
+    webTavilyKey: '',
+    webAnysearchKey: '',
+    // 初判把握达到这个值就跳过搜索与复判，省一次调用
+    searchSkipThreshold: 0.85,
+    // 点 B 站原生收藏时是否也跑 AI：ask 首次询问 / on 开启 / off 关闭
+    nativeFavorite: 'ask'
   };
 
   function getSettings() {

@@ -8,10 +8,20 @@ import vm from 'node:vm';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(join(root, 'src/lib/ai-protocols.js'), 'utf8');
 
-function loadAi({ ok = true, status = 200, response = {} } = {}) {
+function loadAi({ ok = true, status = 200, response = {}, responses = null } = {}) {
   const calls = [];
+  let index = 0;
   const fetchMock = async (url, options) => {
     calls.push({ url, options, body: JSON.parse(options.body) });
+    // responses 用于模拟连续多次响应（如先因工具报错再降级成功）
+    if (responses) {
+      const next = responses[Math.min(index++, responses.length - 1)];
+      return {
+        ok: next.ok !== false,
+        status: next.status || 200,
+        text: async () => JSON.stringify(next.response || {})
+      };
+    }
     return { ok, status, text: async () => JSON.stringify(response) };
   };
   const sandbox = { fetch: fetchMock, Error, JSON, encodeURIComponent, console };
@@ -76,4 +86,42 @@ test('HTTP 失败抛 AIError 且错误信息不含 Key', async () => {
       return true;
     }
   );
+});
+
+test('开启联网时按协议带上对应工具定义', async () => {
+  const { ai, calls } = loadAi({ response: { choices: [{ message: { content: 'OK' } }] } });
+  await ai.callModel({ ...base, protocol: 'chat' }, { system: 'S', user: 'U', webSearch: true });
+  assert.deepEqual(calls[0].body.tools, [{ type: 'web_search' }]);
+
+  const ant = loadAi({ response: { content: [{ type: 'text', text: 'OK' }] } });
+  await ant.ai.callModel({ ...base, protocol: 'anthropic' }, { system: 'S', user: 'U', webSearch: true });
+  assert.deepEqual(ant.calls[0].body.tools, [{ type: 'web_search_20250305', name: 'web_search' }]);
+
+  const gem = loadAi({ response: { candidates: [{ content: { parts: [{ text: 'OK' }] } }] } });
+  await gem.ai.callModel({ ...base, protocol: 'gemini' }, { system: 'S', user: 'U', webSearch: true });
+  assert.deepEqual(gem.calls[0].body.tools, [{ google_search: {} }]);
+});
+
+test('服务商不支持联网工具时降级重试，第二次不带 tools', async () => {
+  const { ai, calls } = loadAi({
+    responses: [
+      { ok: false, status: 400, response: { error: { message: 'unknown tool: web_search' } } },
+      { response: { choices: [{ message: { content: '降级成功' } }] } }
+    ]
+  });
+  const { text } = await ai.callModel({ ...base, protocol: 'chat' }, { system: 'S', user: 'U', webSearch: true });
+  assert.equal(text, '降级成功');
+  assert.equal(calls.length, 2);
+  assert.ok(calls[0].body.tools);
+  assert.equal(calls[1].body.tools, undefined);
+});
+
+test('密钥错误不触发降级重试', async () => {
+  const { ai, calls } = loadAi({
+    responses: [{ ok: false, status: 401, response: { error: { message: 'invalid key' } } }]
+  });
+  await assert.rejects(
+    () => ai.callModel({ ...base, protocol: 'chat' }, { system: 'S', user: 'U', webSearch: true })
+  );
+  assert.equal(calls.length, 1);
 });
