@@ -1,4 +1,4 @@
-// 设置页：读取/保存模型配置，保存前申请该接口域名的访问权限。
+// 设置页：读写模型配置，测试连接，查看和清空偏好记录。
 (function () {
   const $ = id => document.getElementById(id);
   const statusEl = $('status');
@@ -7,14 +7,30 @@
     statusEl.textContent = text;
   }
 
-  // 从接口地址推导权限匹配规则；模型接口域名由用户自己填，所以用可选权限。
+  // 从接口地址推导权限匹配规则；模型域名由用户自己填，所以用可选权限。
   function originPattern(baseUrl) {
     try {
-      const url = new URL(baseUrl);
-      return url.origin + '/*';
+      return new URL(baseUrl).origin + '/*';
     } catch {
       return null;
     }
+  }
+
+  function readForm() {
+    return {
+      protocol: $('protocol').value,
+      baseUrl: $('baseUrl').value.trim(),
+      apiKey: $('apiKey').value.trim(),
+      model: $('model').value.trim(),
+      confidenceThreshold: Number($('threshold').value) || 0.8,
+      autoFavorite: $('autoFavorite').checked
+    };
+  }
+
+  async function ensurePermission(baseUrl) {
+    const pattern = originPattern(baseUrl);
+    if (!pattern) return false;
+    return chrome.permissions.request({ origins: [pattern] });
   }
 
   async function load() {
@@ -25,35 +41,63 @@
     $('model').value = s.model;
     $('threshold').value = s.confidenceThreshold;
     $('autoFavorite').checked = s.autoFavorite;
+    await renderPrefs();
+  }
+
+  async function renderPrefs() {
+    const list = await BAF.storage.getPreferences();
+    const box = $('prefs');
+    if (!list.length) {
+      box.textContent = '还没有记录';
+      return;
+    }
+    box.innerHTML = '';
+    // 只展示最近 5 条，完整数据留在存储里。
+    for (const item of list.slice(-5).reverse()) {
+      const line = document.createElement('div');
+      line.textContent = `${item.videoTitle || '视频'} → ${item.folderTitle || '收藏夹'}`;
+      box.appendChild(line);
+    }
   }
 
   async function save() {
-    const baseUrl = $('baseUrl').value.trim();
-    const pattern = originPattern(baseUrl);
-
-    if (pattern) {
-      const granted = await chrome.permissions.request({ origins: [pattern] });
-      if (!granted) {
-        setStatus('没有获得该接口域名的访问权限，模型请求会失败。');
-        return;
-      }
+    const form = readForm();
+    if (!(await ensurePermission(form.baseUrl))) {
+      setStatus('没有获得该接口域名的访问权限，模型请求会失败。');
+      return;
     }
-
-    await BAF.storage.saveSettings({
-      protocol: $('protocol').value,
-      baseUrl,
-      apiKey: $('apiKey').value.trim(),
-      model: $('model').value.trim(),
-      confidenceThreshold: Number($('threshold').value) || 0.8,
-      autoFavorite: $('autoFavorite').checked
-    });
+    await BAF.storage.saveSettings(form);
     setStatus('已保存。');
   }
 
+  async function testConnection() {
+    const form = readForm();
+    if (!form.baseUrl || !form.model) {
+      setStatus('先把接口地址和模型名填上。');
+      return;
+    }
+    if (!(await ensurePermission(form.baseUrl))) {
+      setStatus('没有获得该接口域名的访问权限。');
+      return;
+    }
+    setStatus('正在连接…');
+    try {
+      const { text } = await BAF.ai.callModel(form, {
+        system: '你是连接测试助手。',
+        user: '只回复 OK'
+      });
+      setStatus(`连接成功：${text.slice(0, 40)}`);
+    } catch (error) {
+      setStatus(`连接失败：${error.detail || error.message}`);
+    }
+  }
+
   $('save').addEventListener('click', save);
-  $('test').addEventListener('click', () => {
-    // 真实连通性测试在模型适配层接入后实现。
-    setStatus('还没有接入模型调用，先在下一个开发项里接通。');
+  $('test').addEventListener('click', testConnection);
+  $('clearPrefs').addEventListener('click', async () => {
+    await BAF.storage.clearPreferences();
+    await renderPrefs();
+    setStatus('偏好已清空。');
   });
 
   load();

@@ -9,6 +9,9 @@
   h1 { font-size: 16px; margin: 0 0 12px; }
   label { display: block; margin: 10px 0 4px; color: #61666d; }
   input, select { width: 100%; box-sizing: border-box; padding: 6px 8px; border: 1px solid #e3e5e7; border-radius: 6px; }
+  h2 { font-size: 14px; margin: 20px 0 8px; }
+  .prefs { font-size: 12px; color: #61666d; min-height: 18px; }
+  .prefs div { padding: 2px 0; }
   .row { display: flex; gap: 8px; align-items: center; margin-top: 10px; }
   .row label { margin: 0; }
   button { padding: 6px 12px; border: 1px solid #e3e5e7; border-radius: 6px; background: #f1f2f3; cursor: pointer; }
@@ -49,9 +52,14 @@
     <button id="save" type="button" class="primary">保存</button>
   </div>
 
+  <h2>已记录的偏好</h2>
+  <div id="prefs" class="prefs">还没有记录</div>
+  <button id="clearPrefs" type="button">清空偏好</button>
+
   <div id="status"></div>
 
   <script src="../lib/storage.js"></script>
+  <script src="../lib/ai-protocols.js"></script>
   <script src="settings.js"></script>
 </body>
 </html>
