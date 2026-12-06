@@ -59,11 +59,11 @@
 <table>
   <tr valign="top">
     <td width="50%" align="center">
-      <img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
+      <img src=".github/assets/readme/options.png" height="280" alt="设置页：模型接入、收藏行为和联网方式。"><br>
       <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
     </td>
     <td width="50%" align="center">
-      <img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。"><br>
+      <img src=".github/assets/readme/manage.png" height="280" alt="管理页：批量整理和操作历史。"><br>
       <sub><b>管理页</b>：批量整理先出报告，历史记录可以单条撤销。</sub>
     </td>
   </tr>
