@@ -18,6 +18,7 @@
         "src/lib/prompts.js",
         "src/lib/classify.js",
         "src/lib/decision.js",
+        "src/lib/history.js",
         "src/content/panel.js",
         "src/content/content.js"
       ],

@@ -117,9 +117,35 @@
       return;
     }
 
-    panel.candidates(suggestions, item =>
-      BAF.api.moveResource({ aid, addMediaIds: [item.folderId] })
-    );
+    const record = item =>
+      BAF.history.add({
+        type: 'favorite',
+        aid,
+        videoTitle: video.title,
+        folderId: item.folderId,
+        folderTitle: item.folderTitle,
+        confidence: item.confidence
+      });
+
+    const top = suggestions[0];
+    if (!BAF.decision.needsConfirm(top, settings)) {
+      // 达到门槛且用户开了开关：跳过确认直接收藏，但一定写历史，方便撤销。
+      panel.loading(`把握 ${Math.round(top.confidence * 100)}%，直接收藏到「${top.folderTitle}」…`);
+      try {
+        await BAF.api.moveResource({ aid, addMediaIds: [top.folderId] });
+        await record(top);
+        panel.loading(`已直接收藏到「${top.folderTitle}」`);
+        setTimeout(() => panel.close(), 1200);
+      } catch (error) {
+        panel.error(`自动收藏失败：${error.message}`);
+      }
+      return;
+    }
+
+    panel.candidates(suggestions, async item => {
+      await BAF.api.moveResource({ aid, addMediaIds: [item.folderId] });
+      await record(item);
+    });
   }
 
   async function onAiFavClick(event) {
