@@ -183,7 +183,8 @@
     panel.progress(steps, steps.length - 1, '');
 
     if (!suggestions.length) {
-      if (plan.newFolder) {
+      // 关掉「允许新建收藏夹」时直接结束，不弹新建确认
+      if (plan.newFolder && settings.allowNewFolder !== false) {
         // 现有收藏夹都不合适：先让用户确认名称，确认后才真正创建。
         let createdFolderId = null;
         panel.newFolderPlan(
@@ -219,7 +220,11 @@
         );
         return;
       }
-      panel.error('模型没有给出可用的收藏夹建议，换个模型或稍后再试。');
+      panel.error(
+        plan.newFolder
+          ? `模型建议新建「${plan.newFolder.title}」，但设置里关掉了「允许新建收藏夹」。`
+          : '模型没有给出可用的收藏夹建议，换个模型或稍后再试。'
+      );
       return;
     }
 

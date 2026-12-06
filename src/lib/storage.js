@@ -12,6 +12,8 @@
     autoFavorite: false,      // 默认关闭，必须由用户主动开启
     captureComments: true,
     captureDanmaku: false,
+    // 现有收藏夹都不合适时，是否允许让模型建议新建
+    allowNewFolder: true,
     // 联网方式：off 不联网；native 用服务商自带联网；tavily / anysearch 先搜再拼提示词
     webProvider: 'native',
     webTavilyKey: '',

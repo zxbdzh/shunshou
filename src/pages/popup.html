@@ -1,0 +1,153 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<title>B站 AI 收藏</title>
+<style>
+  /* 工具栏弹窗：只放最常改的三项，完整设置跳独立页。 */
+  :root {
+    --bg: #fff;
+    --panel: #f6f7f8;
+    --line: #e3e5e7;
+    --text: #18191c;
+    --muted: #61666d;
+    --faint: #9499a0;
+    --brand: #00aeec;
+    --brand-ink: #fff;
+    --brand-soft: rgba(0, 174, 236, .09);
+    --ok: #2e9e5b;
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #191a1f;
+      --panel: #22242a;
+      --line: #2f3138;
+      --text: #e7e9ec;
+      --muted: #9aa0a8;
+      --faint: #6b7178;
+      --brand: #3fc6f5;
+      --brand-ink: #04222c;
+      --brand-soft: rgba(63, 198, 245, .14);
+    }
+  }
+  * { box-sizing: border-box; }
+  body {
+    width: 312px; margin: 0;
+    background: var(--bg); color: var(--text);
+    font: 13px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  }
+  .head {
+    display: flex; align-items: center; justify-content: space-between;
+    padding: 14px 16px 12px;
+  }
+  .brand { display: flex; align-items: center; gap: 8px; font-weight: 600; }
+  .brand-mark {
+    width: 26px; height: 26px;
+    display: grid; place-items: center;
+    border-radius: 7px;
+    background: var(--brand); color: var(--brand-ink);
+  }
+  .link {
+    border: 0; background: transparent; color: var(--muted);
+    font: inherit; font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+  }
+  .link:hover { background: var(--brand-soft); color: var(--brand); }
+
+  .body { padding: 0 16px 8px; }
+
+  .row {
+    display: flex; align-items: center; justify-content: space-between; gap: 12px;
+    padding: 11px 0;
+    border-top: 1px solid var(--line);
+  }
+  .row:first-child { border-top: 0; }
+  .row.hidden { display: none; }
+  .row strong { display: block; font-weight: 600; font-size: 13px; }
+  .row small { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; }
+
+  select {
+    max-width: 132px;
+    padding: 6px 8px;
+    border: 1px solid var(--line); border-radius: 7px;
+    background: var(--panel); color: var(--text);
+    font: inherit; font-size: 12px; outline: none;
+  }
+  select:focus { border-color: var(--brand); }
+
+  input.switch {
+    appearance: none; flex: none;
+    width: 38px; height: 21px; border-radius: 999px;
+    background: var(--line); position: relative; cursor: pointer;
+    transition: background .18s;
+  }
+  input.switch::after {
+    content: ""; position: absolute; top: 2px; left: 2px;
+    width: 17px; height: 17px; border-radius: 50%;
+    background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+    transition: transform .18s;
+  }
+  input.switch:checked { background: var(--brand); }
+  input.switch:checked::after { transform: translateX(17px); }
+
+  .foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 10px 16px 14px;
+    border-top: 1px solid var(--line);
+  }
+  .status { font-size: 11.5px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .warn { color: var(--faint); font-size: 11.5px; }
+  .warn.hidden { display: none; }
+</style>
+</head>
+<body>
+  <div class="head">
+    <span class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="3.5 3 18 18" width="15" height="15" fill="currentColor"><path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/><path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/></svg>
+      </span>
+      AI 收藏
+    </span>
+    <button id="openSettings" type="button" class="link">设置</button>
+  </div>
+
+  <div class="body">
+    <div id="needSetup" class="row hidden">
+      <span>
+        <strong>还没接模型</strong>
+        <small>先在设置里填接口和模型名</small>
+      </span>
+      <button id="setupNow" type="button" class="link">去设置</button>
+    </div>
+
+    <label class="row" for="autoFavorite">
+      <span>
+        <strong>直接收藏</strong>
+        <small>把握够高时不再确认</small>
+      </span>
+      <input id="autoFavorite" type="checkbox" class="switch">
+    </label>
+
+    <div class="row">
+      <span>
+        <strong>联网搜索</strong>
+        <small>补充网页信息再判断</small>
+      </span>
+      <select id="webProvider" aria-label="联网方式">
+        <option value="off">不联网</option>
+        <option value="native">模型自带</option>
+        <option value="tavily">Tavily</option>
+        <option value="anysearch">AnySearch</option>
+      </select>
+    </div>
+  </div>
+
+  <div class="foot">
+    <a class="link" href="manage.html" target="_blank" style="padding-left:0">管理记录 →</a>
+    <span id="status" class="status" role="status" aria-live="polite"></span>
+  </div>
+
+  <script src="../lib/storage.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

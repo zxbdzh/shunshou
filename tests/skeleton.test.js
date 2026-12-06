@@ -31,8 +31,10 @@ test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () =
 
 test('设置页、管理页和后台入口文件都存在', () => {
   const files = [
-    'src/pages/settings.html',
-    'src/pages/settings.js',
+    'src/pages/options.html',
+    'src/pages/options.js',
+    'src/pages/popup.html',
+    'src/pages/popup.js',
     'src/pages/manage.html',
     'src/pages/manage.js',
     'src/background/service-worker.js'

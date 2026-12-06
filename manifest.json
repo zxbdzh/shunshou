@@ -33,8 +33,8 @@
     }
   ],
   "action": {
-    "default_title": "B站 AI 收藏设置",
-    "default_popup": "src/pages/settings.html"
+    "default_title": "B站 AI 收藏",
+    "default_popup": "src/pages/popup.html"
   },
-  "options_page": "src/pages/settings.html"
+  "options_page": "src/pages/options.html"
 }

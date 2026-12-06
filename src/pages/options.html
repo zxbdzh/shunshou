@@ -1,0 +1,482 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>B站 AI 收藏 · 设置</title>
+<style>
+  /* 配色沿用 B 站网页端：白底、#00aeec 主色、10px 左右圆角；深色跟随系统。 */
+  :root {
+    --bg: #f6f7f8;
+    --panel: #fff;
+    --line: #e3e5e7;
+    --text: #18191c;
+    --muted: #61666d;
+    --faint: #9499a0;
+    --brand: #00aeec;
+    --brand-ink: #fff;
+    --brand-soft: rgba(0, 174, 236, .09);
+    --ok: #2e9e5b;
+    --danger: #e5484d;
+    --shadow: 0 1px 2px rgba(0, 0, 0, .04);
+  }
+  @media (prefers-color-scheme: dark) {
+    :root {
+      --bg: #101114;
+      --panel: #191a1f;
+      --line: #2b2d34;
+      --text: #e7e9ec;
+      --muted: #9aa0a8;
+      --faint: #6b7178;
+      --brand: #3fc6f5;
+      --brand-ink: #04222c;
+      --brand-soft: rgba(63, 198, 245, .14);
+      --shadow: none;
+    }
+  }
+
+  * { box-sizing: border-box; }
+  body {
+    margin: 0;
+    background: var(--bg);
+    color: var(--text);
+    font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    -webkit-font-smoothing: antialiased;
+  }
+  .shell { display: flex; min-height: 100vh; max-width: 1040px; margin: 0 auto; }
+
+  /* 左导航固定，右侧内容单独滚动，长表单不会把导航挤走 */
+  .side {
+    width: 216px;
+    flex: none;
+    height: 100vh;
+    position: sticky;
+    top: 0;
+    padding: 28px 16px;
+    display: flex;
+    flex-direction: column;
+    gap: 24px;
+    border-right: 1px solid var(--line);
+  }
+  .brand { display: flex; align-items: center; gap: 10px; padding: 0 6px; }
+  .brand-mark {
+    width: 32px; height: 32px; flex: none;
+    display: grid; place-items: center;
+    border-radius: 9px;
+    background: var(--brand);
+    color: var(--brand-ink);
+  }
+  .brand strong { display: block; font-size: 14px; line-height: 1.3; }
+  .brand small { color: var(--faint); font-size: 12px; }
+
+  #nav { display: flex; flex-direction: column; gap: 2px; }
+  #nav button {
+    display: flex; align-items: center; gap: 10px;
+    width: 100%; padding: 9px 12px;
+    border: 0; border-radius: 8px;
+    background: transparent; color: var(--muted);
+    font: inherit; font-size: 13px; text-align: left;
+    cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  #nav button:hover { background: var(--brand-soft); color: var(--text); }
+  #nav button.active { background: var(--brand-soft); color: var(--brand); font-weight: 600; }
+  #nav svg { flex: none; opacity: .9; }
+
+  .side-foot { margin-top: auto; padding: 0 6px; }
+  .side-foot a { color: var(--muted); font-size: 12px; text-decoration: none; }
+  .side-foot a:hover { color: var(--brand); }
+
+  main { flex: 1; min-width: 0; padding: 0 40px 96px; }
+
+  .topbar {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 28px 0 16px;
+    position: sticky; top: 0; z-index: 5;
+    background: var(--bg);
+    border-bottom: 1px solid transparent;
+  }
+  .topbar h1 { font-size: 20px; margin: 0; letter-spacing: -.01em; }
+  .topbar-actions { display: flex; align-items: center; gap: 12px; }
+  .status { font-size: 12px; color: var(--muted); }
+  .status.ok { color: var(--ok); }
+  .status.err { color: var(--danger); }
+
+  .sec { padding-top: 24px; margin-bottom: 32px; scroll-margin-top: 12px; }
+  .sec-head h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -.01em; }
+  .sec-head p { margin: 0 0 16px; color: var(--muted); font-size: 13px; }
+
+  .card {
+    background: var(--panel);
+    border: 1px solid var(--line);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+  }
+  .card + .card { margin-top: 12px; }
+
+  .field { margin-bottom: 16px; }
+  .field:last-child { margin-bottom: 0; }
+  .field[hidden] { display: none; }
+  .field > label { display: block; font-size: 13px; font-weight: 600; margin-bottom: 6px; }
+  .field > label output { float: right; font-weight: 600; color: var(--brand); }
+
+  input[type=text], input[type=password], input[type=search], select {
+    width: 100%; padding: 9px 11px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--bg); color: var(--text);
+    font: inherit; font-size: 13px;
+    outline: none;
+    transition: border-color .15s, box-shadow .15s;
+  }
+  input:focus, select:focus { border-color: var(--brand); box-shadow: 0 0 0 3px var(--brand-soft); }
+  .hint { margin: 6px 0 0; font-size: 12px; color: var(--faint); }
+
+  /* 带显示/隐藏按钮的密钥输入 */
+  .input-group { position: relative; }
+  .input-group input { padding-right: 52px; }
+  .input-group .reveal {
+    position: absolute; top: 50%; right: 6px; transform: translateY(-50%);
+    width: 44px; height: 28px;
+    padding: 0;
+    border: 0; border-radius: 6px;
+    background: transparent; color: var(--faint);
+    font: inherit; font-size: 12px; white-space: nowrap; cursor: pointer;
+  }
+  .input-group .reveal:hover { background: var(--brand-soft); color: var(--brand); }
+
+  /* 开关行：整行可点，说明放右侧 */
+  .switch-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 20px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+    cursor: pointer;
+  }
+  .switch-row:first-of-type { border-top: 0; padding-top: 0; }
+  /* 用 :last-child 而不是 :last-of-type：最后一行是 div，前一个 label 要保留下边距 */
+  .switch-row:last-child { padding-bottom: 0; }
+  .switch-row strong { display: block; font-size: 13px; font-weight: 600; }
+  .switch-row small { display: block; margin-top: 2px; font-size: 12px; color: var(--muted); }
+
+  input.switch {
+    appearance: none; flex: none;
+    width: 40px; height: 22px;
+    border-radius: 999px;
+    background: var(--line);
+    position: relative; cursor: pointer;
+    transition: background .18s;
+  }
+  input.switch::after {
+    content: "";
+    position: absolute; top: 2px; left: 2px;
+    width: 18px; height: 18px;
+    border-radius: 50%;
+    background: #fff;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
+    transition: transform .18s;
+  }
+  input.switch:checked { background: var(--brand); }
+  input.switch:checked::after { transform: translateX(18px); }
+
+  input[type=range] { width: 100%; accent-color: var(--brand); }
+
+  /* 联网方式：单选卡片，选中时整块高亮 */
+  .choices { display: grid; gap: 8px; }
+  .choice {
+    display: flex; align-items: flex-start; gap: 10px;
+    padding: 12px 14px;
+    border: 1px solid var(--line); border-radius: 10px;
+    cursor: pointer;
+    transition: border-color .15s, background .15s;
+  }
+  .choice:hover { border-color: var(--brand); }
+  .choice:has(input:checked) { border-color: var(--brand); background: var(--brand-soft); }
+  .choice input { margin-top: 2px; accent-color: var(--brand); }
+  .choice strong { display: block; font-size: 13px; font-weight: 600; }
+  .choice small { display: block; font-size: 12px; color: var(--muted); }
+
+  /* 三态分段控件，用于「原生收藏也跑 AI」 */
+  .segmented {
+    display: inline-flex; gap: 2px;
+    padding: 3px;
+    border: 1px solid var(--line); border-radius: 9px;
+    background: var(--bg);
+  }
+  .segmented button {
+    border: 0; border-radius: 7px;
+    padding: 6px 14px;
+    background: transparent; color: var(--muted);
+    font: inherit; font-size: 13px; cursor: pointer;
+    transition: background .15s, color .15s;
+  }
+  .segmented button.active {
+    background: var(--panel); color: var(--text); font-weight: 600;
+    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
+  }
+
+  .btn {
+    padding: 8px 16px;
+    border: 1px solid var(--line); border-radius: 8px;
+    background: var(--panel); color: var(--text);
+    font: inherit; font-size: 13px; cursor: pointer;
+    transition: border-color .15s, color .15s, background .15s;
+  }
+  .btn:hover { border-color: var(--brand); color: var(--brand); }
+  .btn:disabled { opacity: .55; cursor: default; }
+  .btn.primary {
+    background: var(--brand); border-color: var(--brand);
+    color: var(--brand-ink); font-weight: 600;
+  }
+  .btn.primary:hover { color: var(--brand-ink); filter: brightness(1.06); }
+  .btn.danger-text { color: var(--danger); }
+  .btn.danger-text:hover { border-color: var(--danger); color: var(--danger); }
+
+  /* 偏好记录 */
+  .pref-list { max-height: 340px; overflow: auto; margin-top: 12px; border-top: 1px solid var(--line); }
+  .pref-item {
+    display: flex; align-items: baseline; gap: 10px;
+    padding: 9px 0;
+    border-bottom: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .pref-item .t { flex: 1; min-width: 0; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .pref-item .f { flex: none; max-width: 45%; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; color: var(--brand); }
+  .pref-empty { padding: 18px 0; color: var(--faint); font-size: 13px; }
+  .pref-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
+
+  @media (max-width: 760px) {
+    .shell { flex-direction: column; }
+    .side { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; gap: 16px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
+    .brand small, .side-foot { display: none; }
+    #nav { flex-direction: row; }
+    #nav button { white-space: nowrap; }
+    main { padding: 0 16px 80px; }
+    .topbar { padding: 16px 0 12px; }
+  }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside class="side">
+    <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="3.5 3 18 18" width="18" height="18" fill="currentColor"><path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/><path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/></svg>
+      </span>
+      <div>
+        <strong>B站 AI 收藏</strong>
+        <small>设置</small>
+      </div>
+    </div>
+
+    <nav id="nav" aria-label="设置分区">
+      <button type="button" data-target="sec-model" class="active">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
+        模型接入
+      </button>
+      <button type="button" data-target="sec-fav">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>
+        收藏行为
+      </button>
+      <button type="button" data-target="sec-web">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.3 3.4 5.3 3.4 8.5s-1.2 6.2-3.4 8.5c-2.2-2.3-3.4-5.3-3.4-8.5S9.8 5.8 12 3.5z"/></svg>
+        联网搜索
+      </button>
+      <button type="button" data-target="sec-pref">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+        偏好记录
+      </button>
+    </nav>
+
+    <div class="side-foot">
+      <a href="manage.html">批量管理记录 →</a>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1>设置</h1>
+      <div class="topbar-actions">
+        <span id="status" class="status" role="status" aria-live="polite"></span>
+        <button id="save" type="button" class="btn primary">保存</button>
+      </div>
+    </div>
+
+    <!-- 模型接入 -->
+    <section class="sec" id="sec-model">
+      <div class="sec-head">
+        <h2>模型接入</h2>
+        <p>用哪个模型来判断该收藏到哪。密钥只存在本机浏览器，不会上传到别的地方。</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="protocol">接口协议</label>
+          <select id="protocol">
+            <option value="chat">OpenAI Chat Completions</option>
+            <option value="responses">OpenAI Responses</option>
+            <option value="anthropic">Anthropic Messages</option>
+            <option value="gemini">Google Gemini</option>
+          </select>
+          <p class="hint">按服务商给的文档选，协议不对会返回 400。</p>
+        </div>
+
+        <div class="field">
+          <label for="baseUrl">接口地址</label>
+          <input id="baseUrl" type="text" placeholder="https://api.example.com/v1" spellcheck="false" autocomplete="off">
+          <p class="hint">要带 http:// 或 https://，保存时会向浏览器申请访问这个域名。</p>
+        </div>
+
+        <div class="field">
+          <label for="apiKey">API Key</label>
+          <div class="input-group">
+            <input id="apiKey" type="password" placeholder="只保存在本机" spellcheck="false" autocomplete="off">
+            <button type="button" class="reveal" data-target="apiKey" aria-label="显示密钥">显示</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="model">模型名</label>
+          <input id="model" type="text" placeholder="例如 gpt-4.1-mini" spellcheck="false" autocomplete="off">
+        </div>
+
+        <div style="display:flex;align-items:center;gap:12px">
+          <button id="test" type="button" class="btn">测试连接</button>
+          <span id="testResult" class="status"></span>
+        </div>
+      </div>
+    </section>
+
+    <!-- 收藏行为 -->
+    <section class="sec" id="sec-fav">
+      <div class="sec-head">
+        <h2>收藏行为</h2>
+        <p>AI 判断完怎么处理，以及要不要多看一些页面信息。</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <label for="threshold">直接收藏的把握门槛 <output id="thresholdOut">80%</output></label>
+          <input id="threshold" type="range" min="0" max="1" step="0.05" value="0.8">
+          <p class="hint">把握达到这个值才可能跳过确认直接收藏。调高更保守。</p>
+        </div>
+      </div>
+
+      <div class="card">
+        <label class="switch-row">
+          <span>
+            <strong>达到门槛时直接收藏</strong>
+            <small>不再弹窗确认，直接收藏到建议的收藏夹，记录里可以撤销。</small>
+          </span>
+          <input id="autoFavorite" type="checkbox" class="switch">
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>参考评论区</strong>
+            <small>多抓一次评论，能帮模型判断视频题材，也会多花一点时间。</small>
+          </span>
+          <input id="captureComments" type="checkbox" class="switch">
+        </label>
+
+        <label class="switch-row">
+          <span>
+            <strong>允许新建收藏夹</strong>
+            <small>现有收藏夹都不合适时，让模型建议一个新名字，创建前仍要你确认。</small>
+          </span>
+          <input id="allowNewFolder" type="checkbox" class="switch">
+        </label>
+
+        <div class="switch-row" style="cursor:default">
+          <span>
+            <strong>点 B 站原生收藏时也跑 AI</strong>
+            <small>在 B 站自己的收藏弹窗底部显示一条 AI 建议，不改变原来的收藏操作。</small>
+          </span>
+          <div class="segmented" id="nativeFavorite" data-value="ask">
+            <button type="button" data-value="off">关闭</button>
+            <button type="button" data-value="ask">首次询问</button>
+            <button type="button" data-value="on">总是开启</button>
+          </div>
+        </div>
+      </div>
+    </section>
+
+    <!-- 联网搜索 -->
+    <section class="sec" id="sec-web">
+      <div class="sec-head">
+        <h2>联网搜索</h2>
+        <p>标题和标签看不出题材时，用网页信息补充判断。批量扫描不会联网。</p>
+      </div>
+
+      <div class="card">
+        <div class="field">
+          <div class="choices" role="radiogroup" aria-label="联网方式">
+            <label class="choice">
+              <input type="radio" name="webProvider" value="off">
+              <span><strong>不联网</strong><small>只用标题、标签和简介，最快也最省。</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="webProvider" value="native">
+              <span><strong>用模型自带的联网</strong><small>由服务商完成检索，不需要额外密钥。模型不支持时会自动退回不联网。</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="webProvider" value="tavily">
+              <span><strong>Tavily 搜索</strong><small>先搜关键词，把结果拼进提示词再让模型判断。</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="webProvider" value="anysearch">
+              <span><strong>AnySearch 搜索</strong><small>同上，换成 AnySearch 的结果。</small></span>
+            </label>
+          </div>
+        </div>
+
+        <div class="field" id="tavilyField" hidden>
+          <label for="webTavilyKey">Tavily API Key</label>
+          <div class="input-group">
+            <input id="webTavilyKey" type="password" placeholder="tvly-…" spellcheck="false" autocomplete="off">
+            <button type="button" class="reveal" data-target="webTavilyKey" aria-label="显示密钥">显示</button>
+          </div>
+        </div>
+
+        <div class="field" id="anysearchField" hidden>
+          <label for="webAnysearchKey">AnySearch API Key</label>
+          <div class="input-group">
+            <input id="webAnysearchKey" type="password" placeholder="AnySearch 的密钥" spellcheck="false" autocomplete="off">
+            <button type="button" class="reveal" data-target="webAnysearchKey" aria-label="显示密钥">显示</button>
+          </div>
+        </div>
+
+        <div class="field">
+          <label for="searchSkip">跳过搜索的把握门槛 <output id="searchSkipOut">85%</output></label>
+          <input id="searchSkip" type="range" min="0" max="1" step="0.05" value="0.85">
+          <p class="hint">模型第一次判断的把握达到这个值就不再联网，省一次调用。</p>
+        </div>
+
+        <p class="hint">联网时只会用视频标题、UP 名、标签和简介拼查询词，不带任何账号信息。</p>
+      </div>
+    </section>
+
+    <!-- 偏好记录 -->
+    <section class="sec" id="sec-pref">
+      <div class="sec-head">
+        <h2>偏好记录</h2>
+        <p>你手动改选过收藏夹的视频，会作为下次判断的参考。最多显示最近 20 条。</p>
+      </div>
+
+      <div class="card">
+        <input id="prefSearch" type="search" placeholder="搜索视频标题或收藏夹" autocomplete="off">
+        <div id="prefs" class="pref-list"><div class="pref-empty">还没有记录</div></div>
+        <div class="pref-foot">
+          <span id="prefCount" class="hint" style="margin:0"></span>
+          <button id="clearPrefs" type="button" class="btn danger-text">清空记录</button>
+        </div>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="../lib/storage.js"></script>
+<script src="../lib/preferences.js"></script>
+<script src="../lib/ai-protocols.js"></script>
+<script src="options.js"></script>
+</body>
+</html>
