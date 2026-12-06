@@ -24,11 +24,11 @@
   background: rgba(0, 174, 236, 0.16);
 }
 
-/* 外层沿用 B 站 .toolbar-left-item-wrap 的间距（实测右边距 18px） */
+/* 外层沿用 B 站 .toolbar-left-item-wrap 的间距；左侧用负外边距抵消分享按钮自带的 18px 右边距，压到 10px */
 .baf-ai-fav-wrap {
   display: inline-flex;
   align-items: center;
-  margin: 0 18px 0 0;
+  margin: 0 10px 0 -8px;
 }
 
 /* 建议浮层 */
