@@ -1,3 +1,6 @@
 
 # grow-loop local state (auto-added)
 .loop/
+
+# release artifacts
+dist/
