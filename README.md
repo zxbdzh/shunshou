@@ -22,6 +22,22 @@
 
 <p align="center"><sub>界面示例；视频、收藏夹与判断结果均为演示数据。</sub></p>
 
+## 界面
+
+<p align="center"><img src=".github/assets/readme/popup.png" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。" /></p>
+
+<p align="center"><sub>弹窗：开关直接收藏、选择联网方式，点这里进设置。</sub></p>
+
+<img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。" />
+
+<p align="center"><sub>设置页：填模型接口，调收藏门槛，管联网方式。</sub></p>
+
+<img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。" />
+
+<p align="center"><sub>管理页：批量整理先出报告，历史记录可以单条撤销。</sub></p>
+
+<p align="center"><sub>以上截图中的接口地址、收藏夹和记录均为演示数据。</sub></p>
+
 ## 功能
 
 - **看完就收，不用翻收藏夹。** 在视频页的收藏按钮旁点「顺手收了」，模型读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
