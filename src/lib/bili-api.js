@@ -18,6 +18,10 @@
     return match ? decodeURIComponent(match[1]) : '';
   }
 
+  // B 站按接口做频控：批量扫描/整理时，收藏列表等接口会突然返回 HTTP 412（HTML 拦截页）。
+  // 退避两次仍失败才放弃，避免一次抖动就让整轮扫描作废。
+  const RETRY_DELAYS = [1500, 4000];
+
   async function request(path, { method = 'GET', params = null } = {}) {
     const options = { method, credentials: 'include' };
 
@@ -29,7 +33,12 @@
       options.headers = { 'content-type': 'application/x-www-form-urlencoded' };
     }
 
-    const res = await fetch(API + path, options);
+    let res = await fetch(API + path, options);
+    for (let i = 0; i < RETRY_DELAYS.length && res.status === 412; i++) {
+      await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS[i]));
+      res = await fetch(API + path, options);
+    }
+
     let json;
     try {
       json = await res.json();

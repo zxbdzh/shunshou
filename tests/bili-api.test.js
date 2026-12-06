@@ -8,13 +8,24 @@ import vm from 'node:vm';
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const source = readFileSync(join(root, 'src/lib/bili-api.js'), 'utf8');
 
-function loadApi({ cookie = 'bili_jct=tok123', response = { code: 0, data: {} } } = {}) {
+function loadApi({ cookie = 'bili_jct=tok123', response = { code: 0, data: {} }, responses = null } = {}) {
   const calls = [];
+  let index = 0;
   const fetchMock = async (url, options) => {
     calls.push({ url, options });
+    // responses 用于模拟连续多次响应（如先 412 再成功）
+    if (responses) return responses[Math.min(index++, responses.length - 1)];
     return { json: async () => response };
   };
-  const sandbox = { fetch: fetchMock, document: { cookie }, URLSearchParams, Error, console };
+  const sandbox = {
+    fetch: fetchMock,
+    document: { cookie },
+    URLSearchParams,
+    Error,
+    console,
+    // 退避等待在测试里立即执行，避免真实等待
+    setTimeout: fn => { fn(); return 0; }
+  };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
@@ -31,6 +42,28 @@ test('收藏夹列表按 mid 查询', async () => {
   const list = await api.listFolders(42);
   assert.equal(list[0].title, '默认收藏夹');
   assert.match(calls[0].url, /up_mid=42/);
+});
+
+test('接口返回 412 时退避重试，重试成功则正常返回', async () => {
+  const html = () => ({ status: 412, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  const { api, calls } = loadApi({
+    responses: [
+      html(),
+      { status: 200, json: async () => ({ code: 0, data: { list: [{ id: 1, title: '默认收藏夹' }] } }) }
+    ]
+  });
+  const list = await api.listFolders(42);
+  assert.equal(list[0].title, '默认收藏夹');
+  assert.equal(calls.length, 2); // 第一次 412，第二次成功
+});
+
+test('412 一直不解除时最终报错，不会无限重试', async () => {
+  const html = () => ({ status: 412, json: async () => { throw new SyntaxError('Unexpected token <'); } });
+  const { api, calls } = loadApi({
+    responses: [html()]
+  });
+  await assert.rejects(() => api.listFolders(42), /非 JSON/);
+  assert.equal(calls.length, 3); // 首次 + 两次退避重试
 });
 
 test('移动收藏使用 POST 并带 csrf 与目标/原收藏夹', async () => {
