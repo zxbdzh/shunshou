@@ -18,39 +18,56 @@
 
 </div>
 
-<img src=".github/assets/readme/usage-page.webp" width="100%" alt="B 站视频页收藏按钮旁弹出的候选收藏夹。" />
-
-<p align="center"><sub>在视频页收藏按钮旁点「顺手收了」，按内容给出候选收藏夹和把握程度。</sub></p>
-
 ## 界面
 
-<img src=".github/assets/readme/usage-menu.webp" width="100%" alt="悬停收藏按钮出现的「顺手收了」入口。" />
+下面是扩展在 Chrome 里的实拍，按场景分组：先是视频页里的入口、判断、候选和改夹，然后是弹窗、设置页和管理页。截图中的接口地址、收藏夹与记录均为演示数据。
 
-<p align="center"><sub>入口挂在收藏按钮的悬停菜单里，手动点收藏的原行为不变。</sub></p>
+<table>
+  <tr>
+    <td colspan="2" align="center">
+      <img src=".github/assets/readme/usage-page.webp" width="100%" alt="B 站视频页收藏按钮旁弹出的候选收藏夹。"><br>
+      <sub><b>视频页</b>：在收藏按钮旁点「顺手收了」，按内容给出候选收藏夹和把握程度，点哪条收进哪条。</sub>
+    </td>
+  </tr>
+  <tr valign="top">
+    <td width="50%" align="center">
+      <img src=".github/assets/readme/usage-menu.webp" width="100%" alt="悬停收藏按钮出现的入口菜单。"><br>
+      <sub><b>入口菜单</b>：悬停收藏按钮，多一项「顺手收了」，原按钮行为不变。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src=".github/assets/readme/usage-progress.webp" width="100%" alt="判断过程的步骤清单。"><br>
+      <sub><b>判断过程</b>：读收藏夹、抓评论、模型初判、联网复判，当前步高亮。</sub>
+    </td>
+  </tr>
+  <tr valign="top">
+    <td align="center">
+      <img src=".github/assets/readme/usage-candidates.webp" width="100%" alt="候选收藏夹列表。"><br>
+      <sub><b>候选收藏夹</b>：最多三条，点哪条收进哪条，不点就关掉。</sub>
+    </td>
+    <td align="center">
+      <img src=".github/assets/readme/usage-move.webp" width="100%" alt="长按三连后的改夹提示。"><br>
+      <sub><b>三连改夹</b>：长按三连后如果别处更合适，提示一键改过去。</sub>
+    </td>
+  </tr>
+</table>
 
-<img src=".github/assets/readme/usage-progress.webp" width="100%" alt="判断过程中的步骤清单。" />
+<p align="center">
+  <img src=".github/assets/readme/popup.png" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。"><br>
+  <sub><b>弹窗</b>：开关直接收藏、选择联网方式，进设置和管理。</sub>
+</p>
 
-<p align="center"><sub>判断过程按步骤展示：读收藏夹、抓评论、模型初判、联网复判。</sub></p>
-
-<img src=".github/assets/readme/usage-candidates.webp" width="100%" alt="候选收藏夹列表。" />
-
-<p align="center"><sub>最多三条候选，点哪条就收进哪条，不点直接关掉。</sub></p>
-
-<img src=".github/assets/readme/usage-move.webp" width="100%" alt="长按三连后提示换个更合适的收藏夹。" />
-
-<p align="center"><sub>长按三连收进夹子后，如果别处更合适，就在收藏按钮旁提示改夹。</sub></p>
-
-<p align="center"><img src=".github/assets/readme/popup.png" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。" /></p>
-
-<p align="center"><sub>弹窗：开关直接收藏、选择联网方式，点这里进设置。</sub></p>
-
-<img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。" />
-
-<p align="center"><sub>设置页：填模型接口，调收藏门槛，管联网方式。</sub></p>
-
-<img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。" />
-
-<p align="center"><sub>管理页：批量整理先出报告，历史记录可以单条撤销。</sub></p>
+<table>
+  <tr valign="top">
+    <td width="50%" align="center">
+      <img src=".github/assets/readme/options.png" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
+      <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
+    </td>
+    <td width="50%" align="center">
+      <img src=".github/assets/readme/manage.png" width="100%" alt="管理页：批量整理和操作历史。"><br>
+      <sub><b>管理页</b>：批量整理先出报告，历史记录可以单条撤销。</sub>
+    </td>
+  </tr>
+</table>
 
 <p align="center"><sub>以上截图来自登录态的真实 B 站视频页；收藏夹名称、推荐理由、把握程度和接口信息均为演示数据。</sub></p>
 
