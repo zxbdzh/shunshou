@@ -147,6 +147,16 @@
     const skipThreshold = Number(settings.searchSkipThreshold) || 0.85;
     const wantsSearch = settings.webProvider !== 'off' && topConfidence < skipThreshold;
 
+    // 跳过联网时把步骤文案改掉：否则用户看到「联网复判」打勾，会以为真的查过网页
+    if (!wantsSearch && settings.webProvider !== 'off') {
+      const idx = steps.findIndex(s => s === '联网复判' || s === '联网搜索');
+      if (idx >= 0) {
+        steps[idx] = '把握够高，跳过联网';
+        // 传副本才会重建步骤清单（panel 按引用判断是否换了一组步骤）
+        panel.progress(steps.slice(), cursor, '把握够高，跳过联网…');
+      }
+    }
+
     if (wantsSearch && settings.webProvider === 'native') {
       advance('模型联网复核…');
       try {
