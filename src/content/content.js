@@ -209,9 +209,20 @@
   }
 
   function ensureButton() {
-    if (document.getElementById(BTN_ID)) return;
+    // 分享按钮固定在收藏右侧；两个都找不到时退回到收藏本身
+    const shareWrap = document.querySelector('.video-share-wrap')?.closest('.toolbar-left-item-wrap');
     const fav = findFavButton();
-    if (!fav) return;
+    const anchor = shareWrap || (fav && fav.closest('.toolbar-left-item-wrap')) || fav;
+    if (!anchor) return;
+
+    const existing = document.getElementById(BTN_ID);
+    if (existing) {
+      // B 站是 SPA，切换视频会重渲染工具栏；位置不对就挪回分享右侧
+      const wrap = existing.closest('.baf-ai-fav-wrap');
+      if (wrap && anchor.nextElementSibling !== wrap) anchor.insertAdjacentElement('afterend', wrap);
+      return;
+    }
+
     const btn = document.createElement('button');
     btn.id = BTN_ID;
     btn.type = 'button';
@@ -228,7 +239,6 @@
     const wrap = document.createElement('div');
     wrap.className = 'toolbar-left-item-wrap baf-ai-fav-wrap';
     wrap.appendChild(btn);
-    const anchor = fav.closest('.toolbar-left-item-wrap') || fav;
     anchor.insertAdjacentElement('afterend', wrap);
   }
 
