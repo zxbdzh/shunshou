@@ -27,10 +27,22 @@
     };
   }
 
+  // 权限必须在点击的同一调用栈里申请，否则浏览器会直接拒绝。
   async function ensurePermission(baseUrl) {
     const pattern = originPattern(baseUrl);
-    if (!pattern) return false;
-    return chrome.permissions.request({ origins: [pattern] });
+    if (!pattern) {
+      setStatus('接口地址格式不对，要带 http:// 或 https://。');
+      return false;
+    }
+    try {
+      if (await chrome.permissions.contains({ origins: [pattern] })) return true;
+      const granted = await chrome.permissions.request({ origins: [pattern] });
+      if (!granted) setStatus(`没有授权访问 ${pattern}，再点一次并选择「允许」。`);
+      return granted;
+    } catch (error) {
+      setStatus(`申请接口域名权限失败：${error.message}`);
+      return false;
+    }
   }
 
   async function load() {

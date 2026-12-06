@@ -4,10 +4,14 @@
   let scheduled = false;
   let busy = false;
 
-  // 新版/旧版视频页的收藏按钮结构不同，按可见文字找，避免依赖易变的 class。
+  // B 站原版收藏按钮在底部操作栏，类名稳定（.video-fav，title「收藏（E）」）。
+  // BewlyBewly 等改版会把顶部 .favorite-entry 藏起来，所以优先用 .video-fav。
   function findFavButton() {
+    const direct = document.querySelector('.video-fav');
+    if (direct && direct.offsetParent !== null) return direct;
+
     const nodes = document.querySelectorAll(
-      '.video-toolbar-left-item, .toolbar-left-item-wrap, .video-fav, button'
+      '.video-toolbar-left-item, .toolbar-left-item-wrap, .favorite-entry, button'
     );
     for (const el of nodes) {
       if (el.closest('#' + BTN_ID)) continue;
