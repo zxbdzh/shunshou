@@ -161,8 +161,9 @@
       advance('模型联网复核…');
       try {
         plan = BAF.classify.parsePlan(await requestModel(settings, basePrompt, true), folders);
-      } catch {
-        // 联网失败不阻塞：退回初判结果继续
+      } catch (error) {
+        // 联网失败不阻塞，但要留在面板上：否则用户看到步骤停在半路，以为卡死
+        panel.progress(steps, cursor, `联网失败（${error.detail || error.message}），按本地判断…`);
       }
     } else if (wantsSearch) {
       advance('搜索网页…');
@@ -176,8 +177,13 @@
           apiKey,
           query: BAF.websearch.buildQuery(video)
         });
-        if (res && res.ok) searchLines = BAF.websearch.toPromptLines(res.results);
-        else searchNote = (res && res.error) || '搜索服务没有响应';
+        if (res && res.ok) {
+          searchLines = BAF.websearch.toPromptLines(res.results);
+          // 请求成功但没搜到，和「请求失败」是两件事，文案要分开
+          if (!searchLines) searchNote = '没有搜到相关网页';
+        } else {
+          searchNote = (res && res.error) || '搜索服务没有响应';
+        }
       } catch (error) {
         searchNote = error.message || '搜索服务没有响应';
       }

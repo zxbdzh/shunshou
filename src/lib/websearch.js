@@ -43,7 +43,11 @@
         // 下面按响应异常处理
       }
       if (!res.ok) {
-        const detail = (json && (json.message || json.error?.message)) || text.slice(0, 200);
+        // 不同服务商的错误层级不一样：Tavily 是 {detail:{error}}，
+        // 有的只给 message。都取到才不至于把整段 JSON 甩给用户。
+        const detail =
+          (json && (json.message || json.error?.message || json.detail?.error || json.detail?.message)) ||
+          text.slice(0, 200);
         throw new SearchError(`搜索服务返回 ${res.status}`, { status: res.status, detail });
       }
       if (!json) throw new SearchError('搜索服务返回了无法解析的内容', { status: res.status });
