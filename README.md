@@ -14,7 +14,7 @@
 [![Release](https://img.shields.io/github/v/release/zxbdzh/shunshou?style=flat-square&color=00aeec&label=release)](https://github.com/zxbdzh/shunshou/releases/latest)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-242428?style=flat-square&logo=googlechrome&logoColor=white)](#安装)
 [![Edge](https://img.shields.io/badge/Edge-Chromium-242428?style=flat-square&logo=microsoftedge&logoColor=white)](#安装)
-[![原创](https://img.shields.io/badge/原创-zxbdzh-242428?style=flat-square)](https://github.com/zxbdzh/shunshou)
+[![License](https://img.shields.io/badge/license-MIT-242428?style=flat-square)](LICENSE)
 
 </div>
 
@@ -126,9 +126,9 @@ tests/          纯逻辑单元测试
 
 如果它帮你省了几次纠结，点个 **Star** 就好。
 
-## 原创说明
+## 许可
 
-本项目为原创作品，界面和实现均为独立完成，没有基于其他项目改写。
+本项目基于 **MIT** 协议开源，详见 [LICENSE](LICENSE)。
 
 ---
 
