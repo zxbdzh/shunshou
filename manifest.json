@@ -4,7 +4,12 @@
   "version": "0.1.0",
   "description": "在 B 站收藏按钮旁给出 AI 建议的收藏夹，确认后收藏。",
   "permissions": ["storage"],
-  "host_permissions": ["https://www.bilibili.com/*", "https://api.bilibili.com/*"],
+  "host_permissions": [
+    "https://www.bilibili.com/*",
+    "https://api.bilibili.com/*",
+    "https://api.tavily.com/*",
+    "https://api.anysearch.com/*"
+  ],
   "optional_host_permissions": ["https://*/*", "http://*/*"],
   "background": {
     "service_worker": "src/background/service-worker.js"

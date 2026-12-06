@@ -167,6 +167,7 @@
     } else if (wantsSearch) {
       advance('搜索网页…');
       let searchLines = '';
+      let searchNote = '';
       try {
         const apiKey = settings.webProvider === 'tavily' ? settings.webTavilyKey : settings.webAnysearchKey;
         const res = await chrome.runtime.sendMessage({
@@ -176,10 +177,12 @@
           query: BAF.websearch.buildQuery(video)
         });
         if (res && res.ok) searchLines = BAF.websearch.toPromptLines(res.results);
-      } catch {
-        // 搜索失败按本地判断继续
+        else searchNote = (res && res.error) || '搜索服务没有响应';
+      } catch (error) {
+        searchNote = error.message || '搜索服务没有响应';
       }
-      advance(searchLines ? '结合搜索结果复核…' : '联网失败，按本地判断…');
+      // 把具体原因带出来，否则用户只知道「失败」，没法判断是密钥还是网络
+      advance(searchLines ? '结合搜索结果复核…' : `联网失败${searchNote ? `（${searchNote}）` : ''}，按本地判断…`);
       try {
         const user = BAF.classify.buildPrompt(video, folders, preferences, searchLines);
         plan = BAF.classify.parsePlan(await requestModel(settings, user), folders);

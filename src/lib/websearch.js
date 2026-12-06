@@ -3,10 +3,11 @@
 // 结果拼进提示词，不做多轮工具循环；失败不阻塞本地判断。
 (function () {
   class SearchError extends Error {
-    constructor(message, { status = null } = {}) {
+    constructor(message, { status = null, detail = '' } = {}) {
       super(message);
       this.name = 'SearchError';
       this.status = status;
+      this.detail = detail;
     }
   }
 
@@ -49,6 +50,8 @@
       return json;
     } catch (error) {
       if (error.name === 'AbortError') throw new SearchError('搜索超时');
+      // 跨域请求被拦或断网时 fetch 只抛 TypeError，这里换成用户能看懂的说明
+      if (error instanceof TypeError) throw new SearchError('连不上搜索服务，检查网络或扩展权限');
       throw error;
     } finally {
       clearTimeout(timer);
