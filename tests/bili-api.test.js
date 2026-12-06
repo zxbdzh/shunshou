@@ -38,7 +38,7 @@ test('移动收藏使用 POST 并带 csrf 与目标/原收藏夹', async () => {
   await api.moveResource({ aid: 123, addMediaIds: [10], delMediaIds: [20] });
 
   const { url, options } = calls[0];
-  assert.match(url, /medialist\/gateway\/coll\/resource\/deal$/);
+  assert.match(url, /x\/v3\/fav\/resource\/deal$/);
   assert.equal(options.method, 'POST');
   assert.equal(options.credentials, 'include');
   const body = options.body;

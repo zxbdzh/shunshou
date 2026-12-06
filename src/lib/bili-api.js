@@ -64,8 +64,10 @@
   }
 
   // 收藏或移动：add_media_ids 是目标收藏夹，del_media_ids 是原收藏夹。
+  // 用网页版接口 /x/v3/fav/resource/deal：旧的 medialist/gateway 版本在批量整理时会被
+  // B 站以 HTTP 412 风控拦截（返回 HTML），网页版接口同样参数、同样效果，且不受该限流影响。
   async function moveResource({ aid, addMediaIds = [], delMediaIds = [] }) {
-    return request('/medialist/gateway/coll/resource/deal', {
+    return request('/x/v3/fav/resource/deal', {
       method: 'POST',
       params: {
         rid: aid,
