@@ -1,0 +1,96 @@
+// B 站收藏接口适配层（内容脚本内运行）。
+// 约束：写操作必须带 bili_jct 作为 csrf，且请求要带浏览器 Cookie 与 bilibili.com referer，
+// 所以这些函数只能在 B 站页面的内容脚本里调用，不能搬到后台或外部服务。
+(function () {
+  const API = 'https://api.bilibili.com';
+
+  class BiliError extends Error {
+    constructor(code, message, path) {
+      super(message || 'B 站接口返回错误');
+      this.name = 'BiliError';
+      this.code = code;
+      this.path = path;
+    }
+  }
+
+  function csrfToken() {
+    const match = document.cookie.match(/(?:^|;\s*)bili_jct=([^;]+)/);
+    return match ? decodeURIComponent(match[1]) : '';
+  }
+
+  async function request(path, { method = 'GET', params = null } = {}) {
+    const options = { method, credentials: 'include' };
+
+    if (params) {
+      const body = new URLSearchParams(params);
+      // 所有写接口都要求 csrf，放在 body 里而不是请求头。
+      body.set('csrf', csrfToken());
+      options.body = body;
+      options.headers = { 'content-type': 'application/x-www-form-urlencoded' };
+    }
+
+    const res = await fetch(API + path, options);
+    let json;
+    try {
+      json = await res.json();
+    } catch {
+      throw new BiliError(-1, 'B 站接口返回了非 JSON 响应，可能是登录失效或风控', path);
+    }
+    if (json.code !== 0) {
+      throw new BiliError(json.code, json.message || 'B 站接口返回错误', path);
+    }
+    return json.data;
+  }
+
+  // 当前登录账号的 mid，收藏夹列表需要它。
+  async function getNav() {
+    return request('/x/web-interface/nav');
+  }
+
+  async function listFolders(mid) {
+    const data = await request(`/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(mid)}`);
+    return (data && data.list) || [];
+  }
+
+  async function listFolderContent(mediaId, page = 1, pageSize = 20) {
+    const data = await request(
+      `/x/v3/fav/resource/list?media_id=${encodeURIComponent(mediaId)}&pn=${page}&ps=${pageSize}&order=mtime&type=0&tid=0&platform=web`
+    );
+    return {
+      items: (data && data.medias) || [],
+      hasMore: Boolean(data && data.has_more),
+      total: (data && data.info && data.info.media_count) || 0
+    };
+  }
+
+  // 收藏或移动：add_media_ids 是目标收藏夹，del_media_ids 是原收藏夹。
+  async function moveResource({ aid, addMediaIds = [], delMediaIds = [] }) {
+    return request('/medialist/gateway/coll/resource/deal', {
+      method: 'POST',
+      params: {
+        rid: aid,
+        type: 2,
+        add_media_ids: addMediaIds.join(','),
+        del_media_ids: delMediaIds.join(',')
+      }
+    });
+  }
+
+  async function createFolder({ title, privacy = 1 }) {
+    return request('/x/v3/fav/folder/add', {
+      method: 'POST',
+      params: { title, privacy, intro: '' }
+    });
+  }
+
+  globalThis.BAF = globalThis.BAF || {};
+  globalThis.BAF.api = {
+    BiliError,
+    csrfToken,
+    getNav,
+    listFolders,
+    listFolderContent,
+    moveResource,
+    createFolder
+  };
+})();
