@@ -13,16 +13,21 @@
   opacity: 0;
   visibility: hidden;
   transform: translateY(-4px);
+  /* visibility 是离散属性，显示时必须立即生效，只在收起时延后到淡出结束 */
   transition:
     opacity 0.16s ease,
     transform 0.16s ease,
-    visibility 0.16s;
+    visibility 0s linear 0.16s;
 }
 
 .baf-ai-menu[data-open] {
   opacity: 1;
   visibility: visible;
   transform: translateY(0);
+  transition:
+    opacity 0.16s ease,
+    transform 0.16s ease,
+    visibility 0s;
 }
 
 .baf-ai-menu-item {
