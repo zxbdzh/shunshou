@@ -3,8 +3,9 @@
   const SYSTEM = [
     '你是 B 站视频收藏助手。根据视频信息和用户已有收藏夹，给出最多 3 个候选收藏夹。',
     '只返回一个 JSON 对象，不要解释，不要代码块。格式：',
-    '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}]}',
-    '按合适程度从高到低排列；folder 必须来自给出的收藏夹名称；都不合适时返回空数组。'
+    '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}],"newFolder":{"title":"新收藏夹名称","reason":"为什么现有收藏夹都不合适"}}',
+    '按合适程度从高到低排列；folder 必须来自给出的收藏夹名称。',
+    '只有现有收藏夹明显都不合适时，才把 suggestions 留空并给出 newFolder；否则 newFolder 为 null。'
   ].join('\n');
 
   function buildClassifyPrompt(video, folders, preferences = []) {

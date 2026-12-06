@@ -111,8 +111,40 @@
       return;
     }
 
-    const suggestions = BAF.classify.parseSuggestions(response.text, folders);
+    const plan = BAF.classify.parsePlan(response.text, folders);
+    const suggestions = plan.suggestions;
+
     if (!suggestions.length) {
+      if (plan.newFolder) {
+        // 现有收藏夹都不合适：先让用户确认名称，确认后才真正创建。
+        let createdFolderId = null;
+        panel.newFolderPlan(
+          {
+            title: plan.newFolder.title,
+            reason: plan.newFolder.reason,
+            note: `当前已有 ${folders.length} 个收藏夹，B 站对数量有上限`
+          },
+          async () => {
+            // 记住已创建的 id：收藏失败重试时不能重复建同名收藏夹
+            if (!createdFolderId) {
+              const created = await BAF.api.createFolder({ title: plan.newFolder.title });
+              // 接口可能直接返回 id，也可能包在 info 里
+              createdFolderId = created && (created.id || (created.info && created.info.id));
+              if (!createdFolderId) throw new Error('收藏夹创建成功但没拿到编号，请到 B 站确认');
+            }
+            await BAF.api.moveResource({ aid, addMediaIds: [createdFolderId] });
+            await BAF.history.add({
+              type: 'favorite',
+              aid,
+              videoTitle: video.title,
+              folderId: createdFolderId,
+              folderTitle: plan.newFolder.title,
+              createdFolder: true
+            });
+          }
+        );
+        return;
+      }
       panel.error('模型没有给出可用的收藏夹建议，换个模型或稍后再试。');
       return;
     }

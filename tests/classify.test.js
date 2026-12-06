@@ -77,6 +77,41 @@ test('多候选按把握排序并去掉重复收藏夹', () => {
   assert.equal(list[0].confidence, 0.9);
 });
 
+test('有匹配建议时不采用新建建议', () => {
+  const { classify } = load('src/lib/classify.js');
+  const plan = classify.parsePlan(
+    JSON.stringify({
+      suggestions: [{ folder: '编程', confidence: 0.8, reason: 'x' }],
+      newFolder: { title: '新夹', reason: 'y' }
+    }),
+    folders
+  );
+  assert.equal(plan.suggestions.length, 1);
+  assert.equal(plan.newFolder, null);
+});
+
+test('没有匹配建议时给出新建建议', () => {
+  const { classify } = load('src/lib/classify.js');
+  const plan = classify.parsePlan(
+    JSON.stringify({ suggestions: [], newFolder: { title: '机器学习', reason: '没有合适的' } }),
+    folders
+  );
+  assert.equal(plan.suggestions.length, 0);
+  assert.equal(plan.newFolder.title, '机器学习');
+  assert.equal(plan.newFolder.reason, '没有合适的');
+});
+
+test('新建建议与现有收藏夹重名或标题为空时忽略', () => {
+  const { classify } = load('src/lib/classify.js');
+  const dup = classify.parsePlan(
+    JSON.stringify({ suggestions: [], newFolder: { title: '编程', reason: 'x' } }),
+    folders
+  );
+  assert.equal(dup.newFolder, null);
+  const empty = classify.parsePlan(JSON.stringify({ suggestions: [], newFolder: { title: '  ' } }), folders);
+  assert.equal(empty.newFolder, null);
+});
+
 test('评论摘要只保留前几条并截断', () => {
   const { prompts } = load('src/lib/prompts.js');
   const replies = Array.from({ length: 8 }, (_, i) => ({

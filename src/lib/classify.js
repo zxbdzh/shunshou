@@ -3,7 +3,8 @@
   const FALLBACK_SYSTEM = [
     '你是 B 站视频收藏助手。根据视频信息和用户已有收藏夹，给出最多 3 个候选收藏夹。',
     '只返回一个 JSON 对象，不要解释，不要代码块。格式：',
-    '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}]}'
+    '{"suggestions":[{"folder":"收藏夹名称","confidence":0.0,"reason":"一句话理由"}],"newFolder":{"title":"新收藏夹名称","reason":"理由"}}',
+    '都不合适时 suggestions 为空并给出 newFolder，否则 newFolder 为 null。'
   ].join('\n');
 
   const prompts = () => globalThis.BAF?.prompts;
@@ -58,10 +59,28 @@
   }
 
   function parseSuggestions(text, folders) {
+    return parsePlan(text, folders).suggestions;
+  }
+
+  // 一次解析出候选和新建建议。已有收藏夹能用时就不采用新建，避免模型两头都给。
+  function parsePlan(text, folders) {
     const obj = extractJson(text);
-    if (!obj) return [];
+    if (!obj) return { suggestions: [], newFolder: null };
+
     const list = Array.isArray(obj.suggestions) ? obj.suggestions : obj.folder ? [obj] : [];
-    return normalize(list, folders);
+    const suggestions = normalize(list, folders);
+
+    let newFolder = null;
+    const raw = obj.newFolder;
+    if (!suggestions.length && raw && typeof raw === 'object') {
+      const title = String(raw.title || '').trim().slice(0, 30);
+      // 和现有收藏夹重名时不建议新建，否则会建出两个同名夹
+      const exists = folders.some(f => f.title.trim() === title);
+      if (title && !exists) {
+        newFolder = { title, reason: String(raw.reason || '').slice(0, 200) };
+      }
+    }
+    return { suggestions, newFolder };
   }
 
   function parseSuggestion(text, folders) {
@@ -69,5 +88,13 @@
   }
 
   globalThis.BAF = globalThis.BAF || {};
-  globalThis.BAF.classify = { system, SYSTEM: FALLBACK_SYSTEM, buildPrompt, extractJson, parseSuggestions, parseSuggestion };
+  globalThis.BAF.classify = {
+    system,
+    SYSTEM: FALLBACK_SYSTEM,
+    buildPrompt,
+    extractJson,
+    parseSuggestions,
+    parseSuggestion,
+    parsePlan
+  };
 })();

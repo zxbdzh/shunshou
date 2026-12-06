@@ -105,6 +105,19 @@
   cursor: default;
 }
 
+/* 新建建议下方的取消按钮，和主按钮并排 */
+.baf-panel-cancel {
+  width: 100%;
+  margin-top: 6px;
+  padding: 6px 0;
+  border: 1px solid #e3e5e7;
+  border-radius: 6px;
+  background: #fff;
+  color: #61666d;
+  font-size: 13px;
+  cursor: pointer;
+}
+
 /* 候选列表：一行一个收藏夹，点哪行就收藏到哪 */
 .baf-cand {
   display: block;

@@ -94,6 +94,42 @@
         btn.addEventListener('click', () => confirm(item, onConfirm, btn));
         foot.appendChild(btn);
       },
+      // 新建建议：先显示名称和当前收藏夹数量，用户确认后才真正创建。
+      newFolderPlan(plan, onConfirm) {
+        body.innerHTML = `
+          <div class="baf-panel-target">新建「${esc(plan.title)}」</div>
+          <div class="baf-panel-meta">${esc(plan.note || '')}</div>
+          <div class="baf-panel-reason">${esc(plan.reason || '')}</div>
+        `;
+        foot.innerHTML = '';
+
+        const ok = document.createElement('button');
+        ok.type = 'button';
+        ok.className = 'baf-panel-confirm';
+        ok.textContent = '创建并收藏';
+        ok.addEventListener('click', async () => {
+          ok.disabled = true;
+          ok.textContent = '创建中…';
+          try {
+            await onConfirm();
+            body.innerHTML = `<div class="baf-panel-ok">已创建「${esc(plan.title)}」并收藏</div>`;
+            foot.innerHTML = '';
+            setTimeout(close, 1500);
+          } catch (error) {
+            body.innerHTML = `<div class="baf-panel-error">创建失败：${esc(error.message)}</div>`;
+            ok.disabled = false;
+            ok.textContent = '重试';
+          }
+        });
+
+        const cancel = document.createElement('button');
+        cancel.type = 'button';
+        cancel.className = 'baf-panel-cancel';
+        cancel.textContent = '取消';
+        cancel.addEventListener('click', close);
+
+        foot.append(ok, cancel);
+      },
       close
     };
   }
