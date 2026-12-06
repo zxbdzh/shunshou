@@ -10,7 +10,7 @@ const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
 test('使用 Manifest V3 且不申请全站权限', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.ok(!manifest.host_permissions.includes('<all_urls>'));
-  assert.deepEqual(manifest.permissions, ['storage', 'activeTab']);
+  assert.deepEqual(manifest.permissions, ['storage']);
 });
 
 test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () => {
