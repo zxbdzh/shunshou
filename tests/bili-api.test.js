@@ -44,6 +44,14 @@ test('收藏夹列表按 mid 查询', async () => {
   assert.match(calls[0].url, /up_mid=42/);
 });
 
+test('传 rid 时带上 fav_state 查询参数', async () => {
+  const { api, calls } = loadApi({ response: { code: 0, data: { list: [] } } });
+  await api.listFolders(42, 836407270);
+  // 带 rid 接口才会返回每项的 fav_state，三连后靠它判断视频在哪个夹
+  assert.match(calls[0].url, /rid=836407270/);
+  assert.match(calls[0].url, /type=2/);
+});
+
 test('接口返回 412 时退避重试，重试成功则正常返回', async () => {
   const html = () => ({ status: 412, json: async () => { throw new SyntaxError('Unexpected token <'); } });
   const { api, calls } = loadApi({

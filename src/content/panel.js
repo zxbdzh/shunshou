@@ -78,13 +78,15 @@
       stepsEl.querySelectorAll('li').forEach(li => (li.className = 'done'));
     }
 
-    async function confirm(item, onConfirm, btn) {
+    // labels 用来改按钮和成功文案：普通收藏是「收藏到这里」，
+    // 三连后提示改夹是「改到这里」，同一个面板两种语义。
+    async function confirm(item, onConfirm, btn, labels = {}) {
       btn.disabled = true;
       btn.textContent = '收藏中…';
       finishSteps();
       try {
         await onConfirm(item);
-        body.innerHTML = `<div class="baf-panel-ok">已收藏到「${esc(item.folderTitle)}」</div>`;
+        body.innerHTML = `<div class="baf-panel-ok">${esc(labels.ok || `已收藏到「${item.folderTitle}」`)}</div>`;
         foot.innerHTML = '';
         setTimeout(close, 2000);
       } catch (error) {
@@ -121,7 +123,7 @@
           node.addEventListener('click', () => confirm(list[Number(node.dataset.i)], onConfirm, node));
         });
       },
-      suggestion(item, onConfirm) {
+      suggestion(item, onConfirm, labels = {}) {
         body.innerHTML = `
           <div class="baf-panel-target">${esc(item.folderTitle)}</div>
           <div class="baf-panel-meta">把握 ${Math.round(item.confidence * 100)}%</div>
@@ -131,8 +133,8 @@
         const btn = document.createElement('button');
         btn.type = 'button';
         btn.className = 'baf-panel-confirm';
-        btn.textContent = '收藏到这里';
-        btn.addEventListener('click', () => confirm(item, onConfirm, btn));
+        btn.textContent = labels.confirm || '收藏到这里';
+        btn.addEventListener('click', () => confirm(item, onConfirm, btn, labels));
         foot.appendChild(btn);
       },
       // 新建建议：先显示名称和当前收藏夹数量，用户确认后才真正创建。

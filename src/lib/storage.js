@@ -20,7 +20,7 @@
     webAnysearchKey: '',
     // 初判把握达到这个值就跳过搜索与复判，省一次调用
     searchSkipThreshold: 0.85,
-    // 点 B 站原生收藏时是否也跑 AI：ask 首次询问 / on 开启 / off 关闭
+    // 三连后是否提示改收藏夹：ask 首次询问 / on 开启 / off 关闭
     nativeFavorite: 'ask'
   };
 

@@ -56,8 +56,13 @@
     return request('/x/web-interface/nav');
   }
 
-  async function listFolders(mid) {
-    const data = await request(`/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(mid)}`);
+  // 传 rid 时接口会额外带回 fav_state（1 = 该视频在这个夹里），
+  // 用来判断三连后视频被收进了哪个夹，不用再单独请求一次。
+  async function listFolders(mid, rid = null) {
+    const extra = rid ? `&rid=${encodeURIComponent(rid)}&type=2` : '';
+    const data = await request(
+      `/x/v3/fav/folder/created/list-all?up_mid=${encodeURIComponent(mid)}${extra}`
+    );
     return (data && data.list) || [];
   }
 

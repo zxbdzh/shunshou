@@ -361,6 +361,93 @@
     }, 300);
   }
 
+  // ---------- 三连后提示改夹 ----------
+  // B 站长按点赞约 1 秒出现进度环，松手（约 4 秒）直接执行三连，
+  // 中间只有 SVGA 动画、没有可插入面板的位置。所以不拦截原生长按：
+  // 等它收藏完成后查视频落在哪个夹，和 AI 建议不同就在收藏按钮旁提示改夹。
+  const TRIPLE_HOLD_MS = 1500; // 短于这个时长不算长按
+  const TRIPLE_SETTLE_MS = 1800; // 松手后 B 站才真正发收藏请求，给它发完的时间
+
+  let tripleHoldTimer = null;
+  let tripleArmed = false;
+  let tripleBusy = false;
+
+  function onTripleDown(event) {
+    if (event.button !== 0) return;
+    if (!event.target.closest?.('.video-like')) return;
+    tripleArmed = false;
+    clearTimeout(tripleHoldTimer);
+    tripleHoldTimer = setTimeout(() => {
+      tripleArmed = true;
+    }, TRIPLE_HOLD_MS);
+  }
+
+  function onTripleUp() {
+    clearTimeout(tripleHoldTimer);
+    if (!tripleArmed) return;
+    tripleArmed = false;
+    setTimeout(() => checkTripleFavorite(), TRIPLE_SETTLE_MS);
+  }
+
+  async function checkTripleFavorite() {
+    if (tripleBusy) return;
+    tripleBusy = true;
+    // 记下当前视频地址：判断要几秒，期间切了视频就放弃，避免给错视频改夹
+    const href = location.href;
+    try {
+      const settings = await BAF.storage.getSettings();
+      if (settings.nativeFavorite !== 'on' || !settings.baseUrl || !settings.model) return;
+
+      const video = getVideoInfo();
+      const aid = await resolveAid(video);
+      if (!aid) return;
+
+      const nav = await BAF.api.getNav();
+      // 带 rid 查询时每项都有 fav_state，能直接看出视频被收进了哪个夹
+      const folders = await BAF.api.listFolders(nav.mid, aid);
+      const current = folders.find(f => f.fav_state === 1);
+      if (!current || location.href !== href) return;
+
+      const preferences = await BAF.storage.getPreferences();
+      const prompt = BAF.classify.buildPrompt(video, folders, preferences);
+      const plan = BAF.classify.parsePlan(await requestModel(settings, prompt), folders);
+      const top = plan.suggestions[0];
+      // 没建议，或建议的就是当前的夹，不用打扰
+      if (!top || String(top.folderId) === String(current.id) || location.href !== href) return;
+
+      const anchor = findFavButton();
+      if (!anchor) return;
+      const panel = BAF.panel.open(anchor);
+      panel.suggestion(
+        top,
+        async item => {
+          // 加目标夹、从原夹移出，一步完成改夹
+          await BAF.api.moveResource({ aid, addMediaIds: [item.folderId], delMediaIds: [current.id] });
+          await BAF.history.add({
+            type: 'move',
+            aid,
+            videoTitle: video.title,
+            folderId: item.folderId,
+            folderTitle: item.folderTitle,
+            fromFolderId: current.id,
+            fromFolderTitle: current.title,
+            confidence: item.confidence
+          });
+        },
+        { confirm: '改到这里', ok: `已改到「${top.folderTitle}」` }
+      );
+    } catch (error) {
+      // 顺带功能：失败只记日志，不在看视频时弹错误
+      console.warn('[BAF] 三连后检查失败', error);
+    } finally {
+      tripleBusy = false;
+    }
+  }
+
+  // 用捕获阶段挂在 document 上：B 站会重渲染按钮，绑到具体节点上会丢
+  document.addEventListener('mousedown', onTripleDown, true);
+  document.addEventListener('mouseup', onTripleUp, true);
+
   // 撤销由全站 bridge.js 处理（任意 B 站页面都能执行），这里只保留视频页入口。
 
   const observer = new MutationObserver(scheduleEnsure);
