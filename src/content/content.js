@@ -202,7 +202,8 @@
     busy = true;
     // 面板贴着收藏按钮展开，二级菜单只作为入口
     const anchor = findFavButton() || event.currentTarget;
-    event.currentTarget.closest('.baf-ai-menu')?.setAttribute('hidden', '');
+    const menu = event.currentTarget.closest('.baf-ai-menu');
+    if (menu) delete menu.dataset.open;
     const panel = BAF.panel.open(anchor);
     try {
       await classifyAndShow(panel);
@@ -212,6 +213,13 @@
       busy = false;
     }
   }
+
+  // 和 B 站工具栏图标同款的实心星芒，菜单里用小尺寸
+  const MENU_ICON =
+    '<svg viewBox="3.5 3 18 18" width="16" height="16" fill="currentColor" stroke="none" aria-hidden="true">' +
+    '<path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/>' +
+    '<path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/>' +
+    '</svg>';
 
   // hover 收藏按钮时弹出二级菜单，点击「AI 收藏」才走 AI 流程；
   // 收藏按钮本身的点击行为完全不动，保持 B 站原样。
@@ -227,11 +235,12 @@
       menu = document.createElement('div');
       menu.id = MENU_ID;
       menu.className = 'baf-ai-menu';
-      menu.hidden = true;
+      menu.setAttribute('role', 'menu');
       const item = document.createElement('button');
       item.type = 'button';
       item.className = 'baf-ai-menu-item';
-      item.textContent = 'AI 收藏';
+      item.setAttribute('role', 'menuitem');
+      item.innerHTML = `${MENU_ICON}<span>AI 收藏</span>`;
       item.addEventListener('click', onAiFavClick);
       menu.appendChild(item);
       document.body.appendChild(menu);
@@ -247,12 +256,12 @@
       const rect = fav.getBoundingClientRect();
       menu.style.left = `${Math.max(8, rect.left + window.scrollX)}px`;
       menu.style.top = `${rect.bottom + window.scrollY + 6}px`;
-      menu.hidden = false;
+      menu.dataset.open = '';
     };
     // 离开后延迟关闭，给鼠标从按钮移到菜单的时间
     const hide = () => {
       hideTimer = setTimeout(() => {
-        menu.hidden = true;
+        delete menu.dataset.open;
       }, 180);
     };
     fav.addEventListener('mouseenter', show);
