@@ -1,4 +1,4 @@
-/* 与 B 站工具栏图标同尺寸的纯图标按钮，不额外占文字宽度 */
+/* 和 B 站工具栏按钮同款：透明底、灰色实心图标，hover 变蓝 */
 .baf-ai-fav-btn {
   display: inline-flex;
   align-items: center;
@@ -8,20 +8,15 @@
   margin: 0;
   padding: 0;
   border: 0;
-  border-radius: 50%;
   background: transparent;
   color: #61666d;
   cursor: pointer;
   vertical-align: middle;
+  transition: color 0.3s;
 }
 
 .baf-ai-fav-btn:hover {
   color: #00aeec;
-  background: rgba(0, 174, 236, 0.08);
-}
-
-.baf-ai-fav-btn:active {
-  background: rgba(0, 174, 236, 0.16);
 }
 
 /* 外层沿用 B 站 .toolbar-left-item-wrap 的间距；左侧用负外边距抵消分享按钮自带的 18px 右边距，压到 10px */
