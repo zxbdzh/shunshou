@@ -7,11 +7,13 @@ import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 
-function load(file) {
+function load(...files) {
   const sandbox = { JSON, String, Number, Math, console };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
-  vm.runInContext(readFileSync(join(root, file), 'utf8'), sandbox);
+  for (const file of files) {
+    vm.runInContext(readFileSync(join(root, file), 'utf8'), sandbox);
+  }
   return sandbox.BAF;
 }
 
@@ -21,7 +23,7 @@ const folders = [
 ];
 
 test('提示词包含视频信息和收藏夹列表', () => {
-  const { classify } = load('src/lib/classify.js');
+  const { classify } = load('src/lib/prompts.js', 'src/lib/classify.js');
   const prompt = classify.buildPrompt(
     { title: 'React 入门', upName: '某 UP', tags: ['前端'], zone: '科技' },
     folders,
@@ -58,4 +60,29 @@ test('是否确认取决于开关和门槛', () => {
   assert.equal(decision.needsConfirm(s, { autoFavorite: false, confidenceThreshold: 0.8 }), true);
   assert.equal(decision.needsConfirm(s, { autoFavorite: true, confidenceThreshold: 0.8 }), false);
   assert.equal(decision.needsConfirm({ confidence: 0.5 }, { autoFavorite: true, confidenceThreshold: 0.8 }), true);
+});
+
+test('多候选按把握排序并去掉重复收藏夹', () => {
+  const { classify } = load('src/lib/classify.js');
+  const text = JSON.stringify({
+    suggestions: [
+      { folder: '默认收藏夹', confidence: 0.4, reason: 'a' },
+      { folder: '编程', confidence: 0.9, reason: 'b' },
+      { folder: '编程', confidence: 0.7, reason: '重复' }
+    ]
+  });
+  const list = classify.parseSuggestions(text, folders);
+  assert.equal(list.length, 2);
+  assert.equal(list[0].folderTitle, '编程');
+  assert.equal(list[0].confidence, 0.9);
+});
+
+test('评论摘要只保留前几条并截断', () => {
+  const { prompts } = load('src/lib/prompts.js');
+  const replies = Array.from({ length: 8 }, (_, i) => ({
+    content: { message: `第${i}条评论 `.repeat(20) }
+  }));
+  const text = prompts.summarizeComments(replies);
+  assert.equal(text.split(' / ').length, 5);
+  assert.ok(text.split(' / ')[0].length <= 80);
 });

@@ -15,6 +15,7 @@
       "js": [
         "src/lib/storage.js",
         "src/lib/bili-api.js",
+        "src/lib/prompts.js",
         "src/lib/classify.js",
         "src/lib/decision.js",
         "src/content/panel.js",

@@ -46,6 +46,21 @@
     return json.code === 0 ? json.data.aid : null;
   }
 
+  // 评论只用来辅助判断，抓不到不影响分类。
+  async function fetchComments(aid) {
+    try {
+      const res = await fetch(
+        `https://api.bilibili.com/x/v2/reply?type=1&oid=${aid}&sort=2&ps=8&pn=1`,
+        { credentials: 'include' }
+      );
+      const json = await res.json();
+      if (json.code !== 0) return '';
+      return BAF.prompts.summarizeComments(json.data?.replies);
+    } catch {
+      return '';
+    }
+  }
+
   async function classifyAndShow(panel) {
     panel.loading('读取你的收藏夹…');
     const settings = await BAF.storage.getSettings();
@@ -54,7 +69,15 @@
       return;
     }
 
-    const nav = await BAF.api.getNav();
+    let nav;
+    try {
+      nav = await BAF.api.getNav();
+    } catch (error) {
+      // -101 是 B 站未登录的固定错误码。
+      panel.error(error.code === -101 ? '请先登录 B 站账号。' : `读取账号失败：${error.message}`);
+      return;
+    }
+
     const folders = await BAF.api.listFolders(nav.mid);
     if (!folders.length) {
       panel.error('账号下还没有收藏夹，先在 B 站建一个。');
@@ -68,13 +91,18 @@
       return;
     }
 
+    if (settings.captureComments) {
+      panel.loading('读取评论…');
+      video.comments = await fetchComments(aid);
+    }
+
     const preferences = await BAF.storage.getPreferences();
     panel.loading('AI 正在判断…');
     const user = BAF.classify.buildPrompt(video, folders, preferences);
     const response = await chrome.runtime.sendMessage({
       type: 'baf:classify',
       config: settings,
-      system: BAF.classify.SYSTEM,
+      system: BAF.classify.system(),
       user
     });
 
@@ -83,14 +111,14 @@
       return;
     }
 
-    const suggestion = BAF.classify.parseSuggestion(response.text, folders);
-    if (!suggestion) {
+    const suggestions = BAF.classify.parseSuggestions(response.text, folders);
+    if (!suggestions.length) {
       panel.error('模型没有给出可用的收藏夹建议，换个模型或稍后再试。');
       return;
     }
 
-    panel.suggestion(suggestion, () =>
-      BAF.api.moveResource({ aid, addMediaIds: [suggestion.folderId] })
+    panel.candidates(suggestions, item =>
+      BAF.api.moveResource({ aid, addMediaIds: [item.folderId] })
     );
   }
 

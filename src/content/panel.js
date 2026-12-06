@@ -39,6 +39,21 @@
     const body = el.querySelector('.baf-panel-body');
     const foot = el.querySelector('.baf-panel-foot');
 
+    async function confirm(item, onConfirm, btn) {
+      btn.disabled = true;
+      btn.textContent = '收藏中…';
+      try {
+        await onConfirm(item);
+        body.innerHTML = `<div class="baf-panel-ok">已收藏到「${esc(item.folderTitle)}」</div>`;
+        foot.innerHTML = '';
+        setTimeout(close, 1500);
+      } catch (error) {
+        body.innerHTML = `<div class="baf-panel-error">收藏失败：${esc(error.message)}</div>`;
+        btn.disabled = false;
+        btn.textContent = '重试';
+      }
+    }
+
     return {
       loading(text = '正在判断…') {
         body.innerHTML = `<div class="baf-panel-loading">${esc(text)}</div>`;
@@ -48,11 +63,27 @@
         body.innerHTML = `<div class="baf-panel-error">${esc(text)}</div>`;
         foot.innerHTML = '';
       },
+      // 多个候选：点哪一行就收藏到哪，不需要额外确认按钮。
+      candidates(list, onConfirm) {
+        body.innerHTML = list
+          .map(
+            (item, i) => `
+            <button type="button" class="baf-cand" data-i="${i}">
+              <span class="baf-cand-title">${esc(item.folderTitle)}</span>
+              <span class="baf-cand-meta">${Math.round(item.confidence * 100)}%</span>
+              <span class="baf-cand-reason">${esc(item.reason || '')}</span>
+            </button>`
+          )
+          .join('');
+        foot.innerHTML = '';
+        body.querySelectorAll('.baf-cand').forEach(node => {
+          node.addEventListener('click', () => confirm(list[Number(node.dataset.i)], onConfirm, node));
+        });
+      },
       suggestion(item, onConfirm) {
-        const pct = Math.round(item.confidence * 100);
         body.innerHTML = `
           <div class="baf-panel-target">${esc(item.folderTitle)}</div>
-          <div class="baf-panel-meta">把握 ${pct}%</div>
+          <div class="baf-panel-meta">把握 ${Math.round(item.confidence * 100)}%</div>
           <div class="baf-panel-reason">${esc(item.reason || '')}</div>
         `;
         foot.innerHTML = '';
@@ -60,20 +91,7 @@
         btn.type = 'button';
         btn.className = 'baf-panel-confirm';
         btn.textContent = '收藏到这里';
-        btn.addEventListener('click', async () => {
-          btn.disabled = true;
-          btn.textContent = '收藏中…';
-          try {
-            await onConfirm();
-            body.innerHTML = `<div class="baf-panel-ok">已收藏到「${esc(item.folderTitle)}」</div>`;
-            foot.innerHTML = '';
-            setTimeout(close, 1500);
-          } catch (error) {
-            body.innerHTML = `<div class="baf-panel-error">收藏失败：${esc(error.message)}</div>`;
-            btn.disabled = false;
-            btn.textContent = '重试';
-          }
-        });
+        btn.addEventListener('click', () => confirm(item, onConfirm, btn));
         foot.appendChild(btn);
       },
       close

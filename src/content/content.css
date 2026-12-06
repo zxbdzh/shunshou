@@ -104,3 +104,39 @@
   opacity: 0.6;
   cursor: default;
 }
+
+/* 候选列表：一行一个收藏夹，点哪行就收藏到哪 */
+.baf-cand {
+  display: block;
+  width: 100%;
+  text-align: left;
+  padding: 8px;
+  margin-bottom: 6px;
+  border: 1px solid #e3e5e7;
+  border-radius: 6px;
+  background: #fff;
+  color: #18191c;
+  font: inherit;
+  cursor: pointer;
+}
+
+.baf-cand:hover {
+  border-color: #00aeec;
+  background: #f6fbfe;
+}
+
+.baf-cand-title {
+  font-weight: 600;
+  margin-right: 6px;
+}
+
+.baf-cand-meta {
+  color: #00aeec;
+  font-size: 12px;
+}
+
+.baf-cand-reason {
+  display: block;
+  color: #61666d;
+  margin-top: 2px;
+}
