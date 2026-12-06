@@ -22,6 +22,11 @@
 
 下面是扩展在 Chrome 里的实拍，按场景分组：先是视频页里的入口、判断、候选和三连分类，然后是弹窗、设置页和管理页。截图中的接口地址、收藏夹与记录均为演示数据。
 
+<p align="center">
+  <img src=".github/assets/readme/usage-flow.gif" width="100%" alt="完整流程演示：悬停收藏按钮，点「顺手收了」，看完判断过程，从候选收藏夹里点一条收进去。"><br>
+  <sub><b>完整流程</b>：悬停收藏按钮 → 点「顺手收了」→ 跑完判断 → 点一条候选收进去。</sub>
+</p>
+
 <table>
   <tr>
     <td colspan="3" align="center">
