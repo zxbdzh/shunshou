@@ -254,25 +254,6 @@
   .choice strong { display: block; font-size: 13px; font-weight: 600; }
   .choice small { display: block; font-size: 12px; color: var(--muted); }
 
-  /* 三态分段控件，用于「原生收藏也跑 AI」 */
-  .segmented {
-    display: inline-flex; gap: 2px;
-    padding: 3px;
-    border: 1px solid var(--line); border-radius: 9px;
-    background: var(--bg);
-  }
-  .segmented button {
-    border: 0; border-radius: 7px;
-    padding: 6px 14px;
-    background: transparent; color: var(--muted);
-    font: inherit; font-size: 13px; cursor: pointer;
-    transition: background .15s, color .15s;
-  }
-  .segmented button.active {
-    background: var(--panel); color: var(--text); font-weight: 600;
-    box-shadow: 0 1px 2px rgba(0, 0, 0, .08);
-  }
-
   .btn {
     padding: 8px 16px;
     border: 1px solid var(--line); border-radius: 8px;
@@ -445,17 +426,13 @@
           <input id="allowNewFolder" type="checkbox" class="switch">
         </label>
 
-        <div class="switch-row" style="cursor:default">
+        <label class="switch-row" for="nativeFavorite">
           <span>
-            <strong>点 B 站原生收藏时也跑 AI</strong>
-            <small>在 B 站自己的收藏弹窗底部显示一条 AI 建议，不改变原来的收藏操作。</small>
+            <strong>在 B 站原生收藏时也显示 AI 建议</strong>
+            <small>点 B 站自己的收藏按钮时，顺带在弹窗里给一条建议。首次打开插件时会问你要不要。</small>
           </span>
-          <div class="segmented" id="nativeFavorite" data-value="ask">
-            <button type="button" data-value="off">关闭</button>
-            <button type="button" data-value="ask">首次询问</button>
-            <button type="button" data-value="on">总是开启</button>
-          </div>
-        </div>
+          <input id="nativeFavorite" type="checkbox" class="switch">
+        </label>
       </div>
     </section>
 

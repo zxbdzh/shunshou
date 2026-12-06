@@ -33,18 +33,6 @@
   document.querySelectorAll('.sec').forEach(sec => observer.observe(sec));
 
   // ---------- 表单读写 ----------
-  const segEl = $('nativeFavorite');
-  function segValue() {
-    return segEl.dataset.value || 'ask';
-  }
-  function setSegValue(value) {
-    segEl.dataset.value = value;
-    segEl.querySelectorAll('button').forEach(b => b.classList.toggle('active', b.dataset.value === value));
-  }
-  segEl.querySelectorAll('button').forEach(btn => {
-    btn.addEventListener('click', () => setSegValue(btn.dataset.value));
-  });
-
   // 密钥框的显示/隐藏：只是改 input 类型，不做额外存储
   document.querySelectorAll('.reveal').forEach(btn => {
     btn.addEventListener('click', () => {
@@ -67,7 +55,7 @@
       autoFavorite: $('autoFavorite').checked,
       captureComments: $('captureComments').checked,
       allowNewFolder: $('allowNewFolder').checked,
-      nativeFavorite: segValue(),
+      nativeFavorite: $('nativeFavorite').checked ? 'on' : 'off',
       webProvider: provider ? provider.value : 'off',
       webTavilyKey: $('webTavilyKey').value.trim(),
       webAnysearchKey: $('webAnysearchKey').value.trim(),
@@ -141,7 +129,8 @@
     $('captureComments').checked = s.captureComments;
     // 老数据没有这个字段时按默认允许处理，和 storage DEFAULTS 保持一致
     $('allowNewFolder').checked = s.allowNewFolder !== false;
-    setSegValue(s.nativeFavorite || 'ask');
+    // 还没回答过（ask）时显示为关闭，等首次弹窗里选
+    $('nativeFavorite').checked = s.nativeFavorite === 'on';
 
     const provider = ['off', 'native', 'tavily', 'anysearch'].includes(s.webProvider)
       ? s.webProvider

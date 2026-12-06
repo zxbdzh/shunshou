@@ -100,6 +100,29 @@
     padding: 10px 16px 14px;
     border-top: 1px solid var(--line);
   }
+
+  /* 首次打开时问一次，答过就不再出现 */
+  .ask {
+    padding: 12px 16px 14px;
+    border-top: 1px solid var(--line);
+    background: var(--brand-soft);
+  }
+  .ask.hidden { display: none; }
+  .ask strong { display: block; font-size: 12.5px; }
+  .ask p { margin: 3px 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .ask-actions { display: flex; gap: 8px; }
+  .mini {
+    padding: 5px 14px;
+    border: 1px solid var(--line); border-radius: 7px;
+    background: var(--bg); color: var(--text);
+    font: inherit; font-size: 12px; cursor: pointer;
+  }
+  .mini:hover { border-color: var(--brand); color: var(--brand); }
+  .mini.primary {
+    background: var(--brand); border-color: var(--brand);
+    color: var(--brand-ink); font-weight: 600;
+  }
+  .mini.primary:hover { color: var(--brand-ink); filter: brightness(1.06); }
   .status { font-size: 11.5px; color: var(--muted); }
   .status.ok { color: var(--ok); }
   .warn { color: var(--faint); font-size: 11.5px; }
@@ -115,6 +138,15 @@
       AI 收藏
     </span>
     <button id="openSettings" type="button" class="link">设置</button>
+  </div>
+
+  <div id="askNative" class="ask hidden">
+    <strong>B 站收藏时也给条建议？</strong>
+    <p>点 B 站收藏按钮时顺带显示，不影响原操作。</p>
+    <div class="ask-actions">
+      <button id="askYes" type="button" class="mini primary">开启</button>
+      <button id="askNo" type="button" class="mini">不用</button>
+    </div>
   </div>
 
   <div class="body">

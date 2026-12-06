@@ -47,6 +47,13 @@
     // 没填模型时，直接告诉用户要先去设置，避免在视频页点了没反应
     const needSetup = !s.baseUrl || !s.model;
     $('needSetup').classList.toggle('hidden', !needSetup);
+    // 第一次打开（还没回答过）才问；答过不再出现
+    $('askNative').classList.toggle('hidden', s.nativeFavorite !== 'ask');
+  }
+
+  function answerNative(value) {
+    $('askNative').classList.add('hidden');
+    patch({ nativeFavorite: value });
   }
 
   $('autoFavorite').addEventListener('change', event => {
@@ -57,6 +64,8 @@
   });
   $('openSettings').addEventListener('click', openSettings);
   $('setupNow').addEventListener('click', openSettings);
+  $('askYes').addEventListener('click', () => answerNative('on'));
+  $('askNo').addEventListener('click', () => answerNative('off'));
 
   load();
 })();
