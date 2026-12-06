@@ -36,6 +36,11 @@
     return read().then(items => write(items.map(item => (item.id === id ? { ...item, undone: true } : item))));
   }
 
+  // 只有拿到 aid 和目标收藏夹的收藏记录才能精确回退；其它类型暂时不支持撤销。
+  function canUndo(item) {
+    return Boolean(item && !item.undone && item.type === 'favorite' && item.aid && item.folderId);
+  }
+
   globalThis.BAF = globalThis.BAF || {};
-  globalThis.BAF.history = { KEY, add, list, markUndone };
+  globalThis.BAF.history = { KEY, add, list, markUndone, canUndo };
 })();

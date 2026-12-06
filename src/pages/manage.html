@@ -5,16 +5,40 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>B站 AI 收藏 · 管理</title>
 <style>
-  body { font: 14px/1.7 system-ui, "Microsoft YaHei", sans-serif; margin: 0; padding: 24px; color: #18191c; }
-  h1 { font-size: 18px; margin: 0 0 4px; }
-  p.hint { color: #61666d; margin: 0 0 20px; }
-  .empty { padding: 40px; text-align: center; color: #9499a0; border: 1px dashed #e3e5e7; border-radius: 8px; }
+  :root { color-scheme: light; }
+  body { font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; margin: 0; padding: 20px 24px; color: #18191c; background: #fff; }
+  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
+  h1 { font-size: 17px; margin: 0; }
+  a { color: #0066cc; text-decoration: none; font-size: 13px; }
+  a:hover { text-decoration: underline; }
+  p.hint { color: #61666d; margin: 0 0 14px; font-size: 13px; }
+  #status { min-height: 20px; margin: 0 0 10px; font-size: 13px; }
+  #status.err { color: #d03050; }
+  #status.ok { color: #1a7f37; }
+  .empty { padding: 36px; text-align: center; color: #9499a0; border: 1px dashed #e3e5e7; border-radius: 8px; }
+  ul { list-style: none; margin: 0; padding: 0; border: 1px solid #e3e5e7; border-radius: 8px; overflow: hidden; }
+  li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #f1f2f3; }
+  li:last-child { border-bottom: 0; }
+  .meta { flex: 1; min-width: 0; }
+  .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  .sub { color: #9499a0; font-size: 12px; }
+  .tag { flex: 0 0 auto; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #f1f2f3; color: #61666d; }
+  .tag.done { background: #fff1f0; color: #d03050; }
+  button.undo { flex: 0 0 auto; font: inherit; font-size: 13px; padding: 3px 12px; border: 1px solid #0066cc; color: #0066cc; background: #fff; border-radius: 6px; cursor: pointer; }
+  button.undo:hover { background: #e8f3ff; }
+  button.undo:disabled { border-color: #e3e5e7; color: #c9ccd0; background: #fafafa; cursor: default; }
 </style>
 </head>
 <body>
-  <h1>AI 收藏管理</h1>
-  <p class="hint">批量整理和操作历史会放在这里。</p>
+  <header>
+    <h1>AI 收藏管理</h1>
+    <a href="settings.html">设置</a>
+  </header>
+  <p class="hint">这里记录 AI 每一次收藏。点「撤销」会把视频从当时的收藏夹移出。</p>
+  <p id="status"></p>
   <div class="empty" id="empty">还没有操作记录</div>
+  <ul id="list" hidden></ul>
+  <script src="../lib/history.js"></script>
   <script src="manage.js"></script>
 </body>
 </html>
