@@ -1,6 +1,7 @@
 // 视频页入口：在 B 站收藏按钮后面插入「AI 收藏」，点击后给出建议并确认收藏。
 (function () {
-  const BTN_ID = 'baf-ai-fav-btn';
+  const BTN_ID = 'baf-ai-fav-btn'; // 兼容旧版本残留节点
+  const MENU_ID = 'baf-ai-menu';
   let scheduled = false;
   let busy = false;
 
@@ -196,9 +197,13 @@
 
   async function onAiFavClick(event) {
     event.preventDefault();
+    event.stopPropagation();
     if (busy) return;
     busy = true;
-    const panel = BAF.panel.open(event.currentTarget);
+    // 面板贴着收藏按钮展开，二级菜单只作为入口
+    const anchor = findFavButton() || event.currentTarget;
+    event.currentTarget.closest('.baf-ai-menu')?.setAttribute('hidden', '');
+    const panel = BAF.panel.open(anchor);
     try {
       await classifyAndShow(panel);
     } catch (error) {
@@ -208,38 +213,52 @@
     }
   }
 
-  function ensureButton() {
-    // 分享按钮固定在收藏右侧；两个都找不到时退回到收藏本身
-    const shareWrap = document.querySelector('.video-share-wrap')?.closest('.toolbar-left-item-wrap');
+  // hover 收藏按钮时弹出二级菜单，点击「AI 收藏」才走 AI 流程；
+  // 收藏按钮本身的点击行为完全不动，保持 B 站原样。
+  function ensureMenu() {
     const fav = findFavButton();
-    const anchor = shareWrap || (fav && fav.closest('.toolbar-left-item-wrap')) || fav;
-    if (!anchor) return;
+    if (!fav) return;
 
-    const existing = document.getElementById(BTN_ID);
-    if (existing) {
-      // B 站是 SPA，切换视频会重渲染工具栏；位置不对就挪回分享右侧
-      const wrap = existing.closest('.baf-ai-fav-wrap');
-      if (wrap && anchor.nextElementSibling !== wrap) anchor.insertAdjacentElement('afterend', wrap);
-      return;
+    // 旧版本的独立图标按钮，升级后清掉
+    document.querySelector('.baf-ai-fav-wrap')?.remove();
+
+    let menu = document.getElementById(MENU_ID);
+    if (!menu) {
+      menu = document.createElement('div');
+      menu.id = MENU_ID;
+      menu.className = 'baf-ai-menu';
+      menu.hidden = true;
+      const item = document.createElement('button');
+      item.type = 'button';
+      item.className = 'baf-ai-menu-item';
+      item.textContent = 'AI 收藏';
+      item.addEventListener('click', onAiFavClick);
+      menu.appendChild(item);
+      document.body.appendChild(menu);
     }
 
-    const btn = document.createElement('button');
-    btn.id = BTN_ID;
-    btn.type = 'button';
-    btn.className = 'baf-ai-fav-btn';
-    btn.title = 'AI 收藏';
-    // 和 B 站工具栏图标同款：实心填充，颜色由 CSS 的 currentColor 控制
-    btn.innerHTML =
-      '<svg viewBox="3.5 3 18 18" width="36" height="36" fill="currentColor" stroke="none">' +
-      '<path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/>' +
-      '<path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/>' +
-      '</svg>';
-    btn.addEventListener('click', onAiFavClick);
-    // 放进和 B 站按钮相同的 wrap 里，间距和对齐直接沿用页面样式
-    const wrap = document.createElement('div');
-    wrap.className = 'toolbar-left-item-wrap baf-ai-fav-wrap';
-    wrap.appendChild(btn);
-    anchor.insertAdjacentElement('afterend', wrap);
+    // SPA 切换视频会换掉按钮节点，每个新节点只绑一次
+    if (fav.dataset.bafBound === '1') return;
+    fav.dataset.bafBound = '1';
+
+    let hideTimer = null;
+    const show = () => {
+      clearTimeout(hideTimer);
+      const rect = fav.getBoundingClientRect();
+      menu.style.left = `${Math.max(8, rect.left + window.scrollX)}px`;
+      menu.style.top = `${rect.bottom + window.scrollY + 6}px`;
+      menu.hidden = false;
+    };
+    // 离开后延迟关闭，给鼠标从按钮移到菜单的时间
+    const hide = () => {
+      hideTimer = setTimeout(() => {
+        menu.hidden = true;
+      }, 180);
+    };
+    fav.addEventListener('mouseenter', show);
+    fav.addEventListener('mouseleave', hide);
+    menu.addEventListener('mouseenter', show);
+    menu.addEventListener('mouseleave', hide);
   }
 
   function scheduleEnsure() {
@@ -247,7 +266,7 @@
     scheduled = true;
     setTimeout(() => {
       scheduled = false;
-      ensureButton();
+      ensureMenu();
     }, 300);
   }
 

@@ -1,29 +1,30 @@
-/* 和 B 站工具栏按钮同款：透明底、灰色实心图标，hover 变蓝 */
-.baf-ai-fav-btn {
-  display: inline-flex;
-  align-items: center;
-  justify-content: center;
-  width: 36px;
-  height: 36px;
-  margin: 0;
-  padding: 0;
+/* hover 收藏按钮时出现的二级菜单，样式对齐 B 站浮层 */
+.baf-ai-menu {
+  position: absolute;
+  z-index: 99998;
+  min-width: 112px;
+  padding: 4px 0;
+  background: #fff;
+  border: 1px solid #e3e5e7;
+  border-radius: 8px;
+  box-shadow: 0 4px 16px rgba(0, 0, 0, 0.12);
+}
+
+.baf-ai-menu-item {
+  display: block;
+  width: 100%;
+  padding: 8px 16px;
   border: 0;
   background: transparent;
-  color: #61666d;
+  color: #18191c;
+  font: 13px/1.5 system-ui, "Microsoft YaHei", sans-serif;
+  text-align: left;
   cursor: pointer;
-  vertical-align: middle;
-  transition: color 0.3s;
 }
 
-.baf-ai-fav-btn:hover {
+.baf-ai-menu-item:hover {
   color: #00aeec;
-}
-
-/* 外层沿用 B 站 .toolbar-left-item-wrap 的间距；左侧用负外边距抵消分享按钮自带的 18px 右边距，压到 10px */
-.baf-ai-fav-wrap {
-  display: inline-flex;
-  align-items: center;
-  margin: 0 10px 0 -8px;
+  background: #f6f7f8;
 }
 
 /* 建议浮层 */
