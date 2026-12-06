@@ -18,11 +18,19 @@
 
 </div>
 
-<img src=".github/assets/readme/panel-demo.png" width="100%" alt="视频页收藏建议面板与三连后改夹提示。" />
+<img src=".github/assets/readme/usage-candidates.png" width="100%" alt="B 站视频页收藏按钮旁弹出的候选收藏夹。" />
 
-<p align="center"><sub>界面示例；视频、收藏夹与判断结果均为演示数据。</sub></p>
+<p align="center"><sub>在视频页收藏按钮旁点「顺手收了」，按内容给出候选收藏夹和把握程度。</sub></p>
 
 ## 界面
+
+<img src=".github/assets/readme/usage-menu.png" width="100%" alt="悬停收藏按钮出现的「顺手收了」入口。" />
+
+<p align="center"><sub>入口挂在收藏按钮的悬停菜单里，手动点收藏的原行为不变。</sub></p>
+
+<img src=".github/assets/readme/usage-move.png" width="100%" alt="长按三连后提示换个更合适的收藏夹。" />
+
+<p align="center"><sub>长按三连收进夹子后，如果别处更合适，就在收藏按钮旁提示改夹。</sub></p>
 
 <p align="center"><img src=".github/assets/readme/popup.png" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。" /></p>
 
@@ -36,7 +44,7 @@
 
 <p align="center"><sub>管理页：批量整理先出报告，历史记录可以单条撤销。</sub></p>
 
-<p align="center"><sub>以上截图中的接口地址、收藏夹和记录均为演示数据。</sub></p>
+<p align="center"><sub>以上截图来自真实 B 站视频页；收藏夹名称、推荐理由、把握程度和接口信息均为演示数据。</sub></p>
 
 ## 功能
 
