@@ -1,20 +1,20 @@
 <div align="center">
 
-<img src=".github/assets/readme/banner.png" width="100%" alt="B站 AI 收藏：让收藏夹自己决定该收什么。" />
+<img src=".github/assets/readme/banner.png" width="100%" alt="顺手收了：看完顺手收，不用再纠结放哪。" />
 
-# B站 AI 收藏
+# 顺手收了
 
-**让收藏夹自己决定该收什么。**
+**看完顺手收，不用再纠结放哪。**
 
 在 B 站视频页的收藏按钮旁接上你自己的大模型，按视频内容推荐收藏夹。<br />
 确认后收藏；长按三连收进夹子后，还能提醒你要不要换个更合适的地方。
 
 [下载安装](#安装) · [快速开始](#快速开始) · [功能](#功能) · [配置模型](#配置模型) · [隐私与权限](#隐私与权限) · [开发](#开发)
 
-[![Release](https://img.shields.io/github/v/release/zxbdzh/bili-ai-favorite?style=flat-square&color=00aeec&label=release)](https://github.com/zxbdzh/bili-ai-favorite/releases/latest)
+[![Release](https://img.shields.io/github/v/release/zxbdzh/shunshou?style=flat-square&color=00aeec&label=release)](https://github.com/zxbdzh/shunshou/releases/latest)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-242428?style=flat-square&logo=googlechrome&logoColor=white)](#安装)
 [![Edge](https://img.shields.io/badge/Edge-Chromium-242428?style=flat-square&logo=microsoftedge&logoColor=white)](#安装)
-[![原创](https://img.shields.io/badge/原创-zxbdzh-242428?style=flat-square)](https://github.com/zxbdzh/bili-ai-favorite)
+[![原创](https://img.shields.io/badge/原创-zxbdzh-242428?style=flat-square)](https://github.com/zxbdzh/shunshou)
 
 </div>
 
@@ -24,7 +24,7 @@
 
 ## 功能
 
-- **看完就收，不用翻收藏夹。** 在视频页的收藏按钮旁点「AI 收藏」，模型读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
+- **看完就收，不用翻收藏夹。** 在视频页的收藏按钮旁点「顺手收了」，模型读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
 - **三连之后还能补救。** 长按点赞三连把视频收进夹子后，如果模型觉得别处更合适，就在收藏按钮旁提示一句，点一下直接改过去，不打断 B 站原本的操作。
 - **拿不准就自己定。** 把握达到门槛的建议可以跳过确认直接收藏（默认关闭）。每次收藏和移动都会留记录，管理页可以随时撤销。
 - **一次整理一整夹。** 选一个收藏夹，先逐条分类出报告，勾选后再限速移动，中途可以停。
@@ -36,7 +36,7 @@
 
 扩展目前通过 GitHub Releases 分发，不经过应用商店。
 
-1. 打开 [Releases](https://github.com/zxbdzh/bili-ai-favorite/releases/latest)，下载最新的 `bili-ai-favorite-<版本>.zip` 并解压。
+1. 打开 [Releases](https://github.com/zxbdzh/shunshou/releases/latest)，下载最新的 `shunshou-<版本>.zip` 并解压。
 2. 打开 Chrome 或 Edge 的扩展管理页（`chrome://extensions`），开启「开发者模式」。
 3. 点「加载已解压的扩展程序」，选择解压后的目录。
 4. 点工具栏里的扩展图标打开设置，填写模型接口。
@@ -46,7 +46,7 @@
 ## 快速开始
 
 1. **填好模型。** 在设置页选择接口协议，填写接口地址、API Key 和模型名，点「测试连接」确认能通。
-2. **收藏一支视频。** 打开任意 B 站视频页，把鼠标移到收藏按钮上，点「AI 收藏」。面板会先显示判断步骤，再列出候选收藏夹。
+2. **收藏一支视频。** 打开任意 B 站视频页，把鼠标移到收藏按钮上，点「顺手收了」。面板会先显示判断步骤，再列出候选收藏夹。
 3. **确认结果。** 点哪个候选就收进哪个，也可以直接关掉面板不收藏。之后在设置页右上角「管理记录」里可以撤销。
 4. **按需打开三连提示。** 首次打开扩展时会问一次；之后可以在设置里的「收藏行为」中随时开关。
 
@@ -106,7 +106,7 @@ tests/          纯逻辑单元测试
 
 ## 反馈
 
-遇到问题或有想法，欢迎在 [Issues](https://github.com/zxbdzh/bili-ai-favorite/issues) 里说。反馈时附上扩展版本、浏览器版本和复现步骤，会更容易定位。
+遇到问题或有想法，欢迎在 [Issues](https://github.com/zxbdzh/shunshou/issues) 里说。反馈时附上扩展版本、浏览器版本和复现步骤，会更容易定位。
 
 如果它帮你省了几次纠结，点个 **Star** 就好。
 
@@ -116,4 +116,4 @@ tests/          纯逻辑单元测试
 
 ---
 
-B站 AI 收藏不是哔哩哔哩官方产品，与哔哩哔哩无隶属关系。
+顺手收了不是哔哩哔哩官方产品，与哔哩哔哩无隶属关系。

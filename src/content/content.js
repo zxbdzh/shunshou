@@ -1,4 +1,4 @@
-// 视频页入口：在 B 站收藏按钮后面插入「AI 收藏」，点击后给出建议并确认收藏。
+// 视频页入口：在 B 站收藏按钮后面插入「顺手收了」，点击后给出建议并确认收藏。
 (function () {
   const BTN_ID = 'baf-ai-fav-btn'; // 兼容旧版本残留节点
   const MENU_ID = 'baf-ai-menu';
@@ -324,7 +324,7 @@
     '<path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/>' +
     '</svg>';
 
-  // hover 收藏按钮时弹出二级菜单，点击「AI 收藏」才走 AI 流程；
+  // hover 收藏按钮时弹出二级菜单，点击「顺手收了」才走 AI 流程；
   // 收藏按钮本身的点击行为完全不动，保持 B 站原样。
   function ensureMenu() {
     const fav = findFavButton();
@@ -343,7 +343,7 @@
       item.type = 'button';
       item.className = 'baf-ai-menu-item';
       item.setAttribute('role', 'menuitem');
-      item.innerHTML = `${MENU_ICON}<span>AI 收藏</span>`;
+      item.innerHTML = `${MENU_ICON}<span>顺手收了</span>`;
       item.addEventListener('click', onAiFavClick);
       menu.appendChild(item);
       document.body.appendChild(menu);

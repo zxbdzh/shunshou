@@ -32,7 +32,7 @@
     el.className = 'baf-panel';
     el.innerHTML = `
       <div class="baf-panel-head">
-        <span>AI 收藏</span>
+        <span>顺手收了</span>
         <button type="button" class="baf-panel-close" aria-label="关闭">×</button>
       </div>
       <div class="baf-progress" hidden><i></i></div>
