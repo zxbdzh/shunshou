@@ -70,18 +70,13 @@
   }
 
   // content script 在 document_idle 注入，刚打开的页面可能还没准备好，连接失败时短暂重试。
-  async function callBili(tab, method, args) {
+  async function sendToTab(tab, message) {
     let lastError = null;
     for (let attempt = 0; attempt < 3; attempt++) {
       try {
-        const res = await chrome.tabs.sendMessage(tab.id, { type: 'baf:api', method, args });
-        if (!res) {
-          lastError = new Error('B 站页面没有响应');
-        } else if (!res.ok) {
-          throw new Error(res.error || 'B 站接口调用失败');
-        } else {
-          return res.data;
-        }
+        const res = await chrome.tabs.sendMessage(tab.id, message);
+        if (res) return res;
+        lastError = new Error('B 站页面没有响应');
       } catch (error) {
         // 业务错误直接抛出；只有连接失败（页面还没注入）才重试
         if (error.message && !/Receiving end does not exist|Could not establish connection/i.test(error.message)) {
@@ -94,15 +89,20 @@
     throw lastError || new Error('B 站页面没有响应');
   }
 
+  async function callBili(tab, method, args) {
+    const res = await sendToTab(tab, { type: 'baf:api', method, args });
+    if (!res.ok) throw new Error(res.error || 'B 站接口调用失败');
+    return res.data;
+  }
+
   // ---------- 操作历史 ----------
 
   async function runUndo(item) {
-    await withBiliTab(tab => {
+    await withBiliTab(async tab => {
       const msg = { type: 'baf:undo', aid: item.aid, folderId: item.folderId };
       if (item.type === 'move' && item.fromFolderId) msg.backFolderId = item.fromFolderId;
-      return chrome.tabs.sendMessage(tab.id, msg).then(res => {
-        if (!res || !res.ok) throw new Error((res && res.error) || 'B 站没有返回成功');
-      });
+      const res = await sendToTab(tab, msg);
+      if (!res.ok) throw new Error(res.error || 'B 站没有返回成功');
     });
   }
 

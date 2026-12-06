@@ -6,6 +6,17 @@
   const ALLOWED = ['getNav', 'listFolders', 'listFolderContent', 'moveResource', 'createFolder'];
 
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
+    // 撤销放在全站 bridge 里，管理页借用首页或任意 B 站标签都能执行
+    if (msg?.type === 'baf:undo') {
+      const payload = { aid: msg.aid, delMediaIds: [msg.folderId] };
+      if (msg.backFolderId) payload.addMediaIds = [msg.backFolderId];
+      BAF.api
+        .moveResource(payload)
+        .then(() => sendResponse({ ok: true }))
+        .catch(error => sendResponse({ ok: false, error: error.message }));
+      return true;
+    }
+
     if (msg?.type !== 'baf:api') return;
     if (!ALLOWED.includes(msg.method)) {
       sendResponse({ ok: false, error: '不支持的方法' });

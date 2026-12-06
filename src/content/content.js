@@ -219,12 +219,17 @@
     btn.title = 'AI 收藏';
     // 和 B 站工具栏图标同尺寸的纯图标按钮，不额外占文字宽度
     btn.innerHTML =
-      '<svg viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
+      '<svg viewBox="0 0 24 24" width="24" height="24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linejoin="round" stroke-linecap="round">' +
       '<path d="M11 3.5l1.6 4.2 4.2 1.6-4.2 1.6L11 15l-1.6-4.1L5.2 9.3l4.2-1.6L11 3.5z"/>' +
       '<path d="M17.8 14.5l.9 2.2 2.2.9-2.2.9-.9 2.2-.9-2.2-2.2-.9 2.2-.9.9-2.2z"/>' +
       '</svg>';
     btn.addEventListener('click', onAiFavClick);
-    fav.insertAdjacentElement('afterend', btn);
+    // 放进和 B 站按钮相同的 wrap 里，间距和对齐直接沿用页面样式
+    const wrap = document.createElement('div');
+    wrap.className = 'toolbar-left-item-wrap baf-ai-fav-wrap';
+    wrap.appendChild(btn);
+    const anchor = fav.closest('.toolbar-left-item-wrap') || fav;
+    anchor.insertAdjacentElement('afterend', wrap);
   }
 
   function scheduleEnsure() {
@@ -236,18 +241,7 @@
     }, 300);
   }
 
-  // 管理页无法直接读 B 站 cookie，撤销写操作转到这里执行。
-  // backFolderId 存在表示撤销的是「移动」：移回原夹；否则只从该收藏夹移除。
-  chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
-    if (msg?.type !== 'baf:undo') return;
-    const payload = { aid: msg.aid, delMediaIds: [msg.folderId] };
-    if (msg.backFolderId) payload.addMediaIds = [msg.backFolderId];
-    BAF.api
-      .moveResource(payload)
-      .then(() => sendResponse({ ok: true }))
-      .catch(error => sendResponse({ ok: false, error: error.message }));
-    return true; // 异步回复，保持消息通道打开
-  });
+  // 撤销由全站 bridge.js 处理（任意 B 站页面都能执行），这里只保留视频页入口。
 
   const observer = new MutationObserver(scheduleEnsure);
   observer.observe(document.documentElement, { childList: true, subtree: true });
