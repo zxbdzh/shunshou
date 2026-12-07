@@ -114,6 +114,8 @@
 | Anthropic Messages | Claude 系列 |
 | Google Gemini | Gemini 系列 |
 
+只要服务兼容上表中的任意一种协议就能接入，模型名填服务商文档里给的那个。OpenAI、Claude、Gemini、DeepSeek 等主流模型都有人这么用。
+
 <details>
 <summary><strong>接口地址怎么填</strong></summary>
 
