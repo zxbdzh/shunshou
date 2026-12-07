@@ -90,7 +90,7 @@
 ### 从商店安装（推荐）
 
 - **Edge**：打开 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak)，点「获取」。
-- **Chrome**：先打开 `chrome://extensions`，在右上角打开「允许来自其他商店的扩展」，再访问上面的商店地址点「获取」。扩展使用 Manifest V3，Chrome 可直接安装。
+- **Chrome**：打开上面的商店地址点「获取」；Chrome 拦截时，按提示到 `chrome://extensions` 打开「允许来自其他商店的扩展」再重试。扩展使用 Manifest V3，Chrome 可直接安装。
 
 ### 手动加载
 
