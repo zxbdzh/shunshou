@@ -57,14 +57,26 @@ jobs:
           op=$(printf '%s' "$loc" | sed 's#.*/##')
           echo "operation=$op"
           if [ -z "$op" ]; then cat "$RUNNER_TEMP/up.json"; exit 1; fi
+          miss=0
           for i in $(seq 1 60); do
-            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/draft/package/operations/$op")
-            st=$(echo "$body" | jq -r .status)
-            echo "upload: $st"
+            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/draft/package/operations/$op" || true)
+            st=$(printf '%s' "$body" | jq -r '.status // empty' 2>/dev/null || true)
+            echo "upload: ${st:-<empty>}"
             case "$st" in
-              Succeeded) exit 0 ;;
-              Failed) echo "$body" | jq .; exit 1 ;;
+              Succeeded|Published|InReview) exit 0 ;;
+              Failed) printf '%s' "$body" | jq .; exit 1 ;;
             esac
+            # 空响应多是瞬时错误；连续 3 次解析不到才判定异常，避免静默空转
+            if [ -z "$st" ]; then
+              miss=$((miss + 1))
+              if [ "$miss" -ge 3 ]; then
+                echo "::error::无法解析上传状态"
+                printf '%s\n' "$body"
+                exit 1
+              fi
+            else
+              miss=0
+            fi
             sleep 10
           done
           echo "::error::包上传超时"
@@ -85,15 +97,26 @@ jobs:
           op=$(printf '%s' "$loc" | sed 's#.*/##')
           echo "operation=$op"
           if [ -z "$op" ]; then cat "$RUNNER_TEMP/pub.json"; exit 1; fi
+          miss=0
           for i in $(seq 1 40); do
-            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/operations/$op")
-            st=$(echo "$body" | jq -r .status)
-            echo "publish: $st"
-            # Edge 提交成功返回 Succeeded（与上传包同一枚举），旧写法只认 Published/InReview 会一直空转
+            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/operations/$op" || true)
+            st=$(printf '%s' "$body" | jq -r '.status // empty' 2>/dev/null || true)
+            echo "publish: ${st:-<empty>}"
+            # 提交成功后 Edge 返回 Succeeded（与上传包同一枚举），不认它就会空转到超时
             case "$st" in
               Succeeded|Published|InReview) echo "submitted"; exit 0 ;;
-              Failed) echo "$body" | jq .; exit 1 ;;
+              Failed) printf '%s' "$body" | jq .; exit 1 ;;
             esac
+            if [ -z "$st" ]; then
+              miss=$((miss + 1))
+              if [ "$miss" -ge 3 ]; then
+                echo "::error::无法解析提交状态"
+                printf '%s\n' "$body"
+                exit 1
+              fi
+            else
+              miss=0
+            fi
             sleep 15
           done
           echo "::error::发布提交超时"
