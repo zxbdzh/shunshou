@@ -21,12 +21,17 @@ jobs:
       # 防止 tag 与包内版本不一致，导致商店版本号错乱
       - name: 校验 tag 与 manifest 版本
         run: |
-          TAG="${GITHUB_REF_NAME#v}"
           VER=$(node -p "require('./manifest.json').version")
-          echo "tag=$TAG manifest=$VER"
-          if [ "$TAG" != "$VER" ]; then
-            echo "::error::tag 与 manifest 版本不一致"
-            exit 1
+          # 手动触发时没有 tag，跳过校验以便重试
+          if [ "${GITHUB_REF_TYPE}" = "tag" ]; then
+            TAG="${GITHUB_REF_NAME#v}"
+            echo "tag=$TAG manifest=$VER"
+            if [ "$TAG" != "$VER" ]; then
+              echo "::error::tag 与 manifest 版本不一致"
+              exit 1
+            fi
+          else
+            echo "manual run, manifest=$VER"
           fi
 
       - name: 打包扩展
@@ -47,7 +52,9 @@ jobs:
             -H "Content-Type: application/zip" \
             --data-binary @"$RUNNER_TEMP/extension.zip" \
             "$API/products/$PRODUCT_ID/submissions/draft/package"
-          op=$(tr -d '\r' < "$RUNNER_TEMP/h.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          # Location 是完整 URL，只取末尾的 operationId 再拼查询地址
+          loc=$(tr -d '\r' < "$RUNNER_TEMP/h.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          op=$(printf '%s' "$loc" | sed 's#.*/##')
           echo "operation=$op"
           if [ -z "$op" ]; then cat "$RUNNER_TEMP/up.json"; exit 1; fi
           for i in $(seq 1 60); do
@@ -74,7 +81,8 @@ jobs:
             -H "Content-Type: text/plain" \
             --data-binary @.github/edge-certification-notes.txt \
             "$API/products/$PRODUCT_ID/submissions"
-          op=$(tr -d '\r' < "$RUNNER_TEMP/p.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          loc=$(tr -d '\r' < "$RUNNER_TEMP/p.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          op=$(printf '%s' "$loc" | sed 's#.*/##')
           echo "operation=$op"
           if [ -z "$op" ]; then cat "$RUNNER_TEMP/pub.json"; exit 1; fi
           for i in $(seq 1 40); do
