@@ -284,6 +284,23 @@
   .pref-empty { padding: 18px 0; color: var(--faint); font-size: 13px; }
   .pref-foot { display: flex; justify-content: space-between; align-items: center; margin-top: 14px; }
 
+  /* 更新日志：未读圆点跟随导航右侧，列表每行一个版本 */
+  #nav .nav-dot {
+    width: 7px; height: 7px; flex: none;
+    margin-left: auto;
+    border-radius: 50%;
+    background: var(--brand);
+    box-shadow: 0 0 0 3px var(--brand-soft);
+  }
+  .news-row {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    padding: 12px 0;
+    border-top: 1px solid var(--line);
+    font-size: 13px;
+  }
+  .news-row:first-child { border-top: 0; padding-top: 0; }
+  .news-row:last-child { padding-bottom: 0; }
+
   @media (max-width: 760px) {
     .shell { flex-direction: column; }
     .side { width: 100%; height: auto; position: static; flex-direction: row; align-items: center; gap: 16px; padding: 14px 16px; border-right: 0; border-bottom: 1px solid var(--line); overflow-x: auto; }
@@ -294,6 +311,7 @@
     .topbar { padding: 16px 0 12px; }
   }
 </style>
+<link rel="stylesheet" href="../content/whatsnew.css">
 </head>
 <body>
 <div class="shell">
@@ -324,6 +342,11 @@
       <button type="button" data-target="sec-pref">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
         偏好记录
+      </button>
+      <button type="button" data-target="sec-news">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 5h16v14H4z"/><path d="M8 9h8M8 13h8M8 17h5"/></svg>
+        更新日志
+        <span class="nav-dot" id="newsDot" hidden></span>
       </button>
     </nav>
 
@@ -507,12 +530,25 @@
         </div>
       </div>
     </section>
+    <!-- 更新日志 -->
+    <section class="sec" id="sec-news">
+      <div class="sec-head">
+        <h2>更新日志</h2>
+        <p>扩展每次更新改了什么，都可以在这里回看。</p>
+      </div>
+
+      <div class="card">
+        <div id="newsList"></div>
+      </div>
+    </section>
   </main>
 </div>
 
 <script src="../lib/storage.js"></script>
 <script src="../lib/preferences.js"></script>
 <script src="../lib/ai-protocols.js"></script>
+<script src="../lib/changelog.js"></script>
+<script src="../content/whatsnew-dialog.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

@@ -255,5 +255,45 @@
     setStatus('有未保存的改动');
   });
 
+  // ---------- 更新日志 ----------
+  // 设置页和 B 站页面共用 whatsnew-dialog；这里只负责列表、未读圆点和已读写入
+  const CH = globalThis.BAF && globalThis.BAF.changelog;
+  const NEWS_URL = 'https://github.com/zxbdzh/shunshou/releases';
+
+  async function openNews(entries) {
+    const D = globalThis.BAF && globalThis.BAF.whatsnewDialog;
+    if (!D || !entries.length) return;
+    const result = await D.open({ entries, showQuiet: false, releaseUrl: NEWS_URL });
+    // 只有点「知道了」才把这个版本记为已读，圆点随之消失
+    if (result === 'seen') {
+      await CH.setState({ lastSeen: CH.CHANGELOG[0].version });
+      renderNews();
+    }
+  }
+
+  async function renderNews() {
+    if (!CH || !CH.CHANGELOG.length) return;
+    const state = await CH.getState();
+    const unseen = CH.entriesSince(state.lastSeen, CH.CHANGELOG[0].version);
+    $('newsDot').hidden = !unseen.length;
+
+    const box = $('newsList');
+    box.textContent = '';
+    for (const entry of CH.CHANGELOG) {
+      const row = document.createElement('div');
+      row.className = 'news-row';
+      const label = document.createElement('span');
+      label.textContent = `${entry.version} · ${entry.date}`;
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'btn';
+      btn.textContent = '查看';
+      btn.addEventListener('click', () => openNews([entry]));
+      row.append(label, btn);
+      box.append(row);
+    }
+  }
+
+  renderNews();
   load();
 })();
