@@ -1,0 +1,91 @@
+name: Release Edge extension
+
+# 打 tag（如 v0.1.3）触发：打包 → 上传 → 提交审核
+on:
+  push:
+    tags:
+      - "v*"
+  workflow_dispatch:
+
+env:
+  # 扩展的 Product ID（Partner Center → Extension overview）
+  PRODUCT_ID: "528a4c5e-316e-4186-a3fc-fd08229374c6"
+  API: "https://api.addons.microsoftedge.microsoft.com/v1"
+
+jobs:
+  publish:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # 防止 tag 与包内版本不一致，导致商店版本号错乱
+      - name: 校验 tag 与 manifest 版本
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          VER=$(node -p "require('./manifest.json').version")
+          echo "tag=$TAG manifest=$VER"
+          if [ "$TAG" != "$VER" ]; then
+            echo "::error::tag 与 manifest 版本不一致"
+            exit 1
+          fi
+
+      - name: 打包扩展
+        run: |
+          rm -rf "$RUNNER_TEMP/pkg" && mkdir -p "$RUNNER_TEMP/pkg"
+          cp -r manifest.json src _locales "$RUNNER_TEMP/pkg/"
+          (cd "$RUNNER_TEMP/pkg" && zip -qr "$RUNNER_TEMP/extension.zip" .)
+          unzip -l "$RUNNER_TEMP/extension.zip" | tail -3
+
+      - name: 上传包并等待校验
+        env:
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          hdr=(-H "Authorization: ApiKey $EDGE_API_KEY" -H "X-ClientID: $EDGE_CLIENT_ID")
+          curl -sS -D "$RUNNER_TEMP/h.txt" -o "$RUNNER_TEMP/up.json" -X POST "${hdr[@]}" \
+            -H "Content-Type: application/zip" \
+            --data-binary @"$RUNNER_TEMP/extension.zip" \
+            "$API/products/$PRODUCT_ID/submissions/draft/package"
+          op=$(tr -d '\r' < "$RUNNER_TEMP/h.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          echo "operation=$op"
+          if [ -z "$op" ]; then cat "$RUNNER_TEMP/up.json"; exit 1; fi
+          for i in $(seq 1 60); do
+            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/draft/package/operations/$op")
+            st=$(echo "$body" | jq -r .status)
+            echo "upload: $st"
+            case "$st" in
+              Succeeded) exit 0 ;;
+              Failed) echo "$body" | jq .; exit 1 ;;
+            esac
+            sleep 10
+          done
+          echo "::error::包上传超时"
+          exit 1
+
+      - name: 提交审核
+        env:
+          EDGE_API_KEY: ${{ secrets.EDGE_API_KEY }}
+          EDGE_CLIENT_ID: ${{ secrets.EDGE_CLIENT_ID }}
+        run: |
+          set -euo pipefail
+          hdr=(-H "Authorization: ApiKey $EDGE_API_KEY" -H "X-ClientID: $EDGE_CLIENT_ID")
+          curl -sS -D "$RUNNER_TEMP/p.txt" -o "$RUNNER_TEMP/pub.json" -X POST "${hdr[@]}" \
+            -H "Content-Type: text/plain" \
+            --data-binary @.github/edge-certification-notes.txt \
+            "$API/products/$PRODUCT_ID/submissions"
+          op=$(tr -d '\r' < "$RUNNER_TEMP/p.txt" | awk -F': ' 'tolower($1)=="location"{print $2}')
+          echo "operation=$op"
+          if [ -z "$op" ]; then cat "$RUNNER_TEMP/pub.json"; exit 1; fi
+          for i in $(seq 1 40); do
+            body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/operations/$op")
+            st=$(echo "$body" | jq -r .status)
+            echo "publish: $st"
+            case "$st" in
+              Published|InReview) exit 0 ;;
+              Failed) echo "$body" | jq .; exit 1 ;;
+            esac
+            sleep 15
+          done
+          echo "::error::发布提交超时"
+          exit 1

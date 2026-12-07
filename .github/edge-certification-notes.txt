@@ -1,0 +1,18 @@
+Testing steps
+1. Install the extension, then open any bilibili video page, e.g. https://www.bilibili.com/video/BV1GJ411x7h7/
+2. Open the extension settings page and enter any OpenAI-compatible endpoint and API key under Model access (contact the support email for a temporary review endpoint).
+3. Sign in to bilibili; hover the favorite button under the video and click the new "顺手收了" item. A decision step appears, then up to 3 candidate folders; click one to save.
+4. Long-press the like button for about 2 seconds to trigger the triple action; the extension suggests a better folder. Click the prompt to move the video.
+5. Settings adjust the confidence threshold and web search; the manage page shows history with undo.
+
+The core decision needs the user's own model endpoint. Without it, the panel asks to fill in the endpoint and model name - expected, not a bug. The extension provides no model service. No test account is shipped; contact the support email for temporary credentials.
+
+Permissions
+- storage: settings, API key, history.
+- bilibili.com, api.bilibili.com: video info, folder lists, save and move favorites.
+- api.tavily.com, api.anysearch.com: optional web search.
+- optional_host_permissions https://*/* and http://*/*: only for the user's own model endpoint domain, requested only after the user enters an address.
+
+Data: sent to the model are public video info and folder names; the comment summary is off by default. No browsing history is collected; keys stay in local storage; no remote code. Privacy policy: https://zxbdzh.github.io/shunshou/
+
+The wildcard is needed because endpoints are user-supplied and cannot be enumerated. The entry sits next to the favorite button, so page access is required for the core feature.
