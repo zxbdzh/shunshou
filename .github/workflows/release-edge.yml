@@ -89,8 +89,9 @@ jobs:
             body=$(curl -sS "${hdr[@]}" "$API/products/$PRODUCT_ID/submissions/operations/$op")
             st=$(echo "$body" | jq -r .status)
             echo "publish: $st"
+            # Edge 提交成功返回 Succeeded（与上传包同一枚举），旧写法只认 Published/InReview 会一直空转
             case "$st" in
-              Published|InReview) exit 0 ;;
+              Succeeded|Published|InReview) echo "submitted"; exit 0 ;;
               Failed) echo "$body" | jq .; exit 1 ;;
             esac
             sleep 15
