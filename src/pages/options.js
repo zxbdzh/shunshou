@@ -263,7 +263,7 @@
   async function openNews(entries) {
     const D = globalThis.BAF && globalThis.BAF.whatsnewDialog;
     if (!D || !entries.length) return;
-    const result = await D.open({ entries, showQuiet: false, releaseUrl: NEWS_URL });
+    const result = await D.open({ entries, releaseUrl: NEWS_URL });
     // 只有点「知道了」才把这个版本记为已读，圆点随之消失
     if (result === 'seen') {
       await CH.setState({ lastSeen: CH.CHANGELOG[0].version });

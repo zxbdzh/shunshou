@@ -83,18 +83,6 @@
     }
 
     const foot = el('div', 'baf-wn-foot');
-    let quietBox = null;
-    if (options.showQuiet) {
-      const label = el('label', 'baf-wn-quiet');
-      quietBox = document.createElement('input');
-      quietBox.type = 'checkbox';
-      quietBox.checked = !!options.quietChecked;
-      if (options.onQuietChange) {
-        quietBox.addEventListener('change', () => options.onQuietChange(quietBox.checked));
-      }
-      label.append(quietBox, el('span', null, '今天不再显示'));
-      foot.append(label);
-    }
     foot.append(el('span', 'baf-wn-grow'));
 
     const link = el('a', 'baf-wn-link', '在 GitHub 查看完整发布说明');
@@ -136,9 +124,7 @@
       }
 
       ok.addEventListener('click', () => close('seen'));
-      overlay.addEventListener('click', e => {
-        if (e.target === overlay) close('dismissed');
-      });
+      // 只认按钮和 Esc，点遮罩不关闭，避免误触把没看完的公告关掉
       document.addEventListener('keydown', onKey, true);
 
       // 先落一帧再开过渡，避免弹窗直接出现
