@@ -9,11 +9,11 @@
 在 B 站视频页的收藏按钮旁接上你自己的大模型，按视频内容推荐收藏夹。<br />
 确认后收藏；长按三连也是顺手分类，不合适的地方可以直接改过去。
 
-[下载安装](#安装) · [快速开始](#快速开始) · [功能](#功能) · [配置模型](#配置模型) · [隐私与权限](#隐私与权限) · [开发](#开发)
+[安装](#安装) · [快速开始](#快速开始) · [功能](#功能) · [配置模型](#配置模型) · [隐私与权限](#隐私与权限) · [开发](#开发)
 
 [![Release](https://img.shields.io/github/v/release/zxbdzh/shunshou?style=flat-square&color=00aeec&label=release)](https://github.com/zxbdzh/shunshou/releases/latest)
 [![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-242428?style=flat-square&logo=googlechrome&logoColor=white)](#安装)
-[![Edge](https://img.shields.io/badge/Edge-Chromium-242428?style=flat-square&logo=microsoftedge&logoColor=white)](#安装)
+[![Edge 商店](https://img.shields.io/badge/Edge%20商店-安装-0c59a4?style=flat-square&logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak)
 [![License](https://img.shields.io/badge/license-MIT-242428?style=flat-square)](LICENSE)
 
 </div>
@@ -87,7 +87,14 @@
 
 ## 安装
 
-扩展目前通过 GitHub Releases 分发，不经过应用商店。
+### 从商店安装（推荐）
+
+- **Edge**：打开 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak)，点「获取」。
+- **Chrome**：先打开 `chrome://extensions`，在右上角打开「允许来自其他商店的扩展」，再访问上面的商店地址点「获取」。扩展使用 Manifest V3，Chrome 可直接安装。
+
+### 手动加载
+
+商店版本还没更新、或者想用仓库里的最新代码时，可以手动加载：
 
 1. 打开 [Releases](https://github.com/zxbdzh/shunshou/releases/latest)，下载最新的 `shunshou-<版本>.zip` 并解压。
 2. 打开 Chrome 或 Edge 的扩展管理页（`chrome://extensions`），开启「开发者模式」。
