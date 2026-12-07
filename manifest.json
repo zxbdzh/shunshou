@@ -1,8 +1,9 @@
 {
   "manifest_version": 3,
-  "name": "顺手收了",
-  "version": "0.1.1",
-  "description": "看完顺手收：在 B 站收藏按钮旁给出 AI 建议的收藏夹，确认后收藏，三连后还能提示改夹。",
+  "default_locale": "zh_CN",
+  "name": "__MSG_extName__",
+  "version": "0.1.2",
+  "description": "__MSG_extDescription__",
   "permissions": ["storage"],
   "icons": {
     "16": "src/assets/icon-16.png",
@@ -44,7 +45,7 @@
     }
   ],
   "action": {
-    "default_title": "顺手收了",
+    "default_title": "__MSG_extName__",
     "default_popup": "src/pages/popup.html",
     "default_icon": {
       "16": "src/assets/icon-16.png",
