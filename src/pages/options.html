@@ -300,6 +300,12 @@
   }
   .news-row:first-child { border-top: 0; padding-top: 0; }
   .news-row:last-child { padding-bottom: 0; }
+  .news-foot {
+    display: flex; align-items: center; justify-content: space-between; gap: 16px;
+    margin-top: 14px; padding-top: 14px;
+    border-top: 1px solid var(--line);
+  }
+  .news-foot .hint { margin: 0; }
 
   @media (max-width: 760px) {
     .shell { flex-direction: column; }
@@ -539,6 +545,10 @@
 
       <div class="card">
         <div id="newsList"></div>
+        <div class="news-foot">
+          <span class="hint" id="updateState">当前版本 <span id="updateVersion"></span></span>
+          <button id="checkUpdate" type="button" class="btn">检查更新</button>
+        </div>
       </div>
     </section>
   </main>

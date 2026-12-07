@@ -295,5 +295,37 @@
   }
 
   renderNews();
+
+  // ---------- 检查更新 ----------
+  // 只有从商店安装的扩展有更新源；解压加载时调用会报错，这里兜底成提示
+  const updateState = $('updateState');
+  const checkBtn = $('checkUpdate');
+  const rt = globalThis.chrome && globalThis.chrome.runtime;
+  if (rt && rt.getManifest) $('updateVersion').textContent = 'v' + rt.getManifest().version;
+
+  checkBtn.addEventListener('click', () => {
+    if (!rt || !rt.requestUpdateCheck) {
+      updateState.textContent = '当前环境不支持检查更新';
+      return;
+    }
+    checkBtn.disabled = true;
+    updateState.textContent = '正在检查…';
+    try {
+      rt.requestUpdateCheck(status => {
+        checkBtn.disabled = false;
+        if (rt.lastError) {
+          updateState.textContent = '检查失败：' + rt.lastError.message;
+          return;
+        }
+        if (status === 'update_available') updateState.textContent = '发现新版本，下载完成后重启浏览器生效';
+        else if (status === 'no_update') updateState.textContent = '已是最新版本';
+        else updateState.textContent = '检查太频繁，稍后再试';
+      });
+    } catch (e) {
+      checkBtn.disabled = false;
+      updateState.textContent = '当前安装方式不支持检查更新';
+    }
+  });
+
   load();
 })();
