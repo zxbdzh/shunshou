@@ -1,0 +1,182 @@
+/* 更新公告弹窗。所有规则限定在 .baf-wn- 下，不碰 B 站自己的样式。 */
+#baf-whatsnew-host {
+  all: initial;
+}
+
+.baf-wn-overlay {
+  position: fixed;
+  inset: 0;
+  z-index: 2147483000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 24px;
+  background: rgba(12, 13, 16, .5);
+  opacity: 0;
+  transition: opacity .2s ease;
+  font: 14px/1.6 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+  --baf-wn-bg: #fff;
+  --baf-wn-line: #e3e5e7;
+  --baf-wn-text: #18191c;
+  --baf-wn-muted: #61666d;
+  --baf-wn-faint: #9499a0;
+  --baf-wn-brand: #00aeec;
+  --baf-wn-brand-ink: #fff;
+  --baf-wn-fix: #e8833a;
+}
+.baf-wn-overlay.is-dark {
+  --baf-wn-bg: #191a1f;
+  --baf-wn-line: #2b2d34;
+  --baf-wn-text: #e7e9ec;
+  --baf-wn-muted: #9aa0a8;
+  --baf-wn-faint: #6b7178;
+  --baf-wn-brand: #3fc6f5;
+  --baf-wn-brand-ink: #04222c;
+  --baf-wn-fix: #f0a05a;
+}
+.baf-wn-overlay.is-open { opacity: 1; }
+
+.baf-wn-dialog {
+  width: min(560px, calc(100vw - 48px));
+  max-height: min(80vh, 720px);
+  display: flex;
+  flex-direction: column;
+  background: var(--baf-wn-bg);
+  color: var(--baf-wn-text);
+  border: 1px solid var(--baf-wn-line);
+  border-radius: 14px;
+  box-shadow: 0 24px 60px rgba(0, 0, 0, .24);
+  transform: translateY(10px);
+  transition: transform .22s cubic-bezier(.2, .7, .2, 1);
+  text-align: left;
+}
+.baf-wn-overlay.is-open .baf-wn-dialog { transform: none; }
+
+.baf-wn-head {
+  padding: 20px 22px 12px;
+  border-bottom: 1px solid var(--baf-wn-line);
+}
+.baf-wn-title {
+  margin: 0;
+  font-size: 17px;
+  font-weight: 600;
+  line-height: 1.5;
+  color: var(--baf-wn-text);
+}
+.baf-wn-range {
+  margin-top: 6px;
+  font-size: 12px;
+  color: var(--baf-wn-faint);
+}
+
+.baf-wn-body {
+  padding: 6px 22px 18px;
+  overflow: auto;
+}
+.baf-wn-group { margin-top: 16px; }
+.baf-wn-group:first-child { margin-top: 10px; }
+.baf-wn-group-h {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 0;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--baf-wn-muted);
+  letter-spacing: .02em;
+}
+.baf-wn-n { color: var(--baf-wn-faint); font-weight: 400; }
+.baf-wn-group ul {
+  list-style: none;
+  margin: 8px 0 0;
+  padding: 0;
+}
+.baf-wn-group li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 4px 0;
+  font-size: 13.5px;
+  line-height: 1.6;
+  color: var(--baf-wn-text);
+}
+.baf-wn-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  flex: none;
+  transform: translateY(-1px);
+}
+.baf-wn-dot--feature { background: var(--baf-wn-brand); }
+.baf-wn-dot--improve { background: var(--baf-wn-faint); }
+.baf-wn-dot--fix { background: var(--baf-wn-fix); }
+.baf-wn-text { flex: 1; min-width: 0; }
+.baf-wn-v {
+  margin-left: auto;
+  padding-left: 12px;
+  white-space: nowrap;
+  font-size: 11.5px;
+  color: var(--baf-wn-faint);
+}
+
+.baf-wn-foot {
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 14px 22px;
+  border-top: 1px solid var(--baf-wn-line);
+}
+.baf-wn-grow { flex: 1; }
+.baf-wn-quiet {
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  font-size: 12.5px;
+  color: var(--baf-wn-muted);
+  cursor: pointer;
+}
+.baf-wn-quiet input {
+  margin: 0;
+  accent-color: var(--baf-wn-brand);
+}
+.baf-wn-link {
+  font-size: 12.5px;
+  color: var(--baf-wn-brand);
+  text-decoration: none;
+  border-bottom: 1px solid transparent;
+  transition: border-color .15s;
+}
+.baf-wn-link:hover { border-color: var(--baf-wn-brand); }
+.baf-wn-ok {
+  border: 0;
+  border-radius: 8px;
+  padding: 8px 18px;
+  background: var(--baf-wn-brand);
+  color: var(--baf-wn-brand-ink);
+  font: inherit;
+  font-weight: 600;
+  cursor: pointer;
+  transition: filter .15s, transform .06s;
+}
+.baf-wn-ok:hover { filter: brightness(1.06); }
+.baf-wn-ok:active { transform: translateY(1px); }
+.baf-wn-ok:focus-visible,
+.baf-wn-link:focus-visible,
+.baf-wn-quiet input:focus-visible {
+  outline: 2px solid var(--baf-wn-brand);
+  outline-offset: 2px;
+}
+
+/* 窄屏：底部换行，按钮沉底右对齐 */
+@media (max-width: 720px) {
+  .baf-wn-overlay { padding: 12px; }
+  .baf-wn-dialog {
+    width: calc(100vw - 24px);
+    max-height: 90vh;
+  }
+  .baf-wn-foot { flex-wrap: wrap; gap: 8px; }
+  .baf-wn-quiet { width: 100%; }
+  .baf-wn-grow { display: none; }
+  .baf-wn-link { order: 2; margin-right: auto; }
+  .baf-wn-ok { order: 3; }
+}
