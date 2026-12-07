@@ -1,0 +1,75 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>顺手收了 · 隐私说明</title>
+<style>
+  /* 独立隐私政策页：浅色、窄栏，便于商店审核直接打开 */
+  :root { --ink: #1d2730; --muted: #5b6b78; --line: #e3e9ee; --brand: #00aeec; }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; background: #fff; color: var(--ink);
+    font: 16px/1.8 "PingFang SC", "Microsoft YaHei", "Segoe UI", system-ui, sans-serif;
+  }
+  main { max-width: 720px; margin: 0 auto; padding: 56px 24px 80px; }
+  header { display: flex; align-items: center; gap: 14px; padding-bottom: 22px; border-bottom: 1px solid var(--line); }
+  header img { width: 44px; height: 44px; border-radius: 11px; }
+  header h1 { margin: 0; font-size: 24px; }
+  header p { margin: 2px 0 0; color: var(--muted); font-size: 13px; }
+  h2 { margin: 38px 0 10px; font-size: 18px; }
+  h2::before { content: ""; display: inline-block; width: 4px; height: 16px; background: var(--brand); border-radius: 2px; margin-right: 9px; vertical-align: -2px; }
+  ul { padding-left: 22px; margin: 8px 0; }
+  li { margin: 6px 0; }
+  code { background: #f2f6f8; border-radius: 4px; padding: 1px 5px; font-size: 14px; }
+  footer { margin-top: 56px; padding-top: 20px; border-top: 1px solid var(--line); color: var(--muted); font-size: 13px; }
+  a { color: #0086b8; }
+</style>
+</head>
+<body>
+<main>
+  <header>
+    <img src="icon-128.png" alt="">
+    <div>
+      <h1>顺手收了 · 隐私说明</h1>
+      <p>最后更新：2026-12-07</p>
+    </div>
+  </header>
+
+  <h2>会发送什么</h2>
+  <p>在你点击「顺手收了」或开始批量扫描时，扩展会把以下内容发送到<b>你自己配置的模型接口</b>：</p>
+  <ul>
+    <li>当前视频的标题、简介、标签、分区、UP 主名称</li>
+    <li>评论摘要（最多 5 条，每条 80 字；可在设置里关闭）</li>
+    <li>你已有收藏夹的名称和视频数量</li>
+    <li>你近期的改选偏好（收藏夹名称和被改选次数）</li>
+  </ul>
+
+  <h2>不会发送什么</h2>
+  <ul>
+    <li>B 站账号、密码、Cookie（含 <code>bili_jct</code>）不会离开浏览器。</li>
+    <li>除你配置的模型接口外，不向任何第三方服务器发送数据。</li>
+    <li>不加载远程代码，所有脚本都打包在扩展内。</li>
+  </ul>
+
+  <h2>数据存在哪</h2>
+  <ul>
+    <li>API Key、模型设置、偏好和操作历史保存在浏览器的 <code>chrome.storage.local</code>，只在本机。</li>
+    <li>操作历史最多保留最近 200 条，偏好最多 500 条，超出后最早的记录自动删除。</li>
+    <li>卸载扩展或清空扩展数据即删除。</li>
+  </ul>
+
+  <h2>你的控制</h2>
+  <ul>
+    <li>设置页可以清空偏好记录。</li>
+    <li>管理页可以撤销单条收藏或移动。</li>
+    <li>关闭「读取评论」后不会抓取评论内容。</li>
+  </ul>
+
+  <footer>
+    顺手收了不是哔哩哔哩官方产品，与哔哩哔哩无隶属关系。 ·
+    <a href="https://github.com/zxbdzh/shunshou">GitHub</a>
+  </footer>
+</main>
+</body>
+</html>
