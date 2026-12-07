@@ -4,3 +4,9 @@
 
 # release artifacts
 dist/
+
+# grow-loop local state (auto-added)
+.loop-whatsnew/
+
+# 本地访谈与预览数据，不入库
+.grow-me/
