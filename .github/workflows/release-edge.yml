@@ -7,6 +7,10 @@ on:
       - "v*"
   workflow_dispatch:
 
+# 创建 GitHub 发行版需要写权限
+permissions:
+  contents: write
+
 env:
   # 扩展的 Product ID（Partner Center → Extension overview）
   PRODUCT_ID: "528a4c5e-316e-4186-a3fc-fd08229374c6"
@@ -40,6 +44,38 @@ jobs:
           cp -r manifest.json src _locales "$RUNNER_TEMP/pkg/"
           (cd "$RUNNER_TEMP/pkg" && zip -qr "$RUNNER_TEMP/extension.zip" .)
           unzip -l "$RUNNER_TEMP/extension.zip" | tail -3
+
+      # GitHub 发行版是用户最快拿到新版的渠道，先建再走商店审核
+      - name: 创建 GitHub 发行版
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        run: |
+          set -euo pipefail
+          VER=$(node -p "require('./manifest.json').version")
+          ASSET="$RUNNER_TEMP/shunshou-$VER.zip"
+          cp "$RUNNER_TEMP/extension.zip" "$ASSET"
+          # 说明直接从打包里的更新日志生成，避免两处维护
+          node --input-type=module -e "
+            await import('./src/lib/changelog.js');
+            const v = '$VER';
+            const e = globalThis.BAF.changelog.CHANGELOG.find(x => x.version === v);
+            const L = { feature: '新功能', improve: '改进', fix: '修复' };
+            let out = '';
+            if (e) for (const k of Object.keys(L)) {
+              const list = (e.groups && e.groups[k]) || [];
+              if (list.length) out += '### ' + L[k] + '\n' + list.map(t => '- ' + t).join('\n') + '\n\n';
+            }
+            out += '解压后在浏览器扩展页「加载已解压的扩展程序」安装，商店版本稍后自动更新。';
+            process.stdout.write(out);
+          " > "$RUNNER_TEMP/notes.md"
+          if gh release view "$GITHUB_REF_NAME" >/dev/null 2>&1; then
+            gh release upload "$GITHUB_REF_NAME" "$ASSET" --clobber
+          else
+            gh release create "$GITHUB_REF_NAME" "$ASSET" \
+              --title "$GITHUB_REF_NAME" \
+              --notes-file "$RUNNER_TEMP/notes.md"
+          fi
 
       - name: 上传包并等待校验
         env:
