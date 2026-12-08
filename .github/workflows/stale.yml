@@ -1,0 +1,35 @@
+name: 清理长期无响应的 Issue 和 PR
+
+on:
+  schedule:
+    - cron: "30 2 * * *"
+  workflow_dispatch:
+
+permissions:
+  issues: write
+  pull-requests: write
+
+jobs:
+  stale:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/stale@v9
+        with:
+          # 14 天无活动先提醒，再给 14 天，仍无响应就关闭
+          days-before-stale: 14
+          days-before-close: 14
+          stale-issue-label: stale
+          stale-pr-label: stale
+          stale-issue-message: >
+            这个 Issue 已经 14 天没有新活动了。如果问题仍然存在，补一句最新情况就能保留；
+            再过 14 天没有回应，会自动关闭，之后随时可以重新打开。
+          close-issue-message: >
+            因为连续 14 天没有回应，这个 Issue 先关闭了。问题再次出现时直接重新打开或新开一个。
+          stale-pr-message: >
+            这个 PR 已经 14 天没有新活动了。还需要继续的话，留一句进度说明；
+            再过 14 天没有回应，会自动关闭。
+          close-pr-message: >
+            因为连续 14 天没有回应，这个 PR 先关闭了。想继续时重新打开即可。
+          exempt-issue-labels: pinned
+          exempt-pr-labels: pinned
+          exempt-all-milestones: true

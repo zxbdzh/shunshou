@@ -1,0 +1,25 @@
+name: CI
+
+# 只在 PR 上跑：日常直接推 master 不加等待
+on:
+  pull_request:
+    branches: [master]
+
+permissions:
+  contents: read
+
+# 同一 PR 连续提交时，取消上一次还没跑完的检查
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+      - name: 运行测试
+        run: npm test

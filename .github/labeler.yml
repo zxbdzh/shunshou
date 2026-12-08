@@ -1,0 +1,40 @@
+# 按改动路径给 PR 打标签；标签需要先在仓库里创建（见 docs 或 gh label create）
+content:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/content/**"
+
+pages:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/pages/**"
+
+lib:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/lib/**"
+
+background:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "src/background/**"
+
+release:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "manifest.json"
+          - "package.json"
+          - "_locales/**"
+          - ".github/workflows/release-edge.yml"
+
+ci:
+  - changed-files:
+      - any-glob-to-any-file:
+          - ".github/workflows/**"
+
+documentation:
+  - changed-files:
+      - any-glob-to-any-file:
+          - "README.md"
+          - "PRIVACY.md"
+          - "docs/**"

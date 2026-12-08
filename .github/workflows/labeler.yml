@@ -1,0 +1,16 @@
+name: 自动标签
+
+# 用 pull_request_target 才能给来自 fork 的 PR 打标签；
+# labeler 只读取改动路径，不 checkout 代码，不会有执行风险
+on:
+  pull_request_target:
+
+permissions:
+  contents: read
+  pull-requests: write
+
+jobs:
+  label:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/labeler@v5
