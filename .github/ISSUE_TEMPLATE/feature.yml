@@ -1,0 +1,32 @@
+name: Feature request / 功能建议
+description: 想要的新能力或对现有功能的改进。
+title: "[Feature] "
+labels: ["enhancement"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 不要在这里贴 API Key、Cookie 或其他密钥，公开 Issue 谁都能看到。
+
+  - type: textarea
+    id: problem
+    attributes:
+      label: Problem / 想解决什么问题
+      description: 你在什么场景下觉得现在不够用。
+    validations:
+      required: true
+
+  - type: textarea
+    id: idea
+    attributes:
+      label: Proposal / 你设想的做法（可选）
+      description: 有具体想法就写，没有也没关系。
+    validations:
+      required: false
+
+  - type: textarea
+    id: alternatives
+    attributes:
+      label: Alternatives / 考虑过的替代方案（可选）
+    validations:
+      required: false

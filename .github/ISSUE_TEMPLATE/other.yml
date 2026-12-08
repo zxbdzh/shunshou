@@ -1,0 +1,14 @@
+name: Other / 其他讨论
+description: 不属于问题反馈、功能建议或使用求助的内容。
+body:
+  - type: markdown
+    attributes:
+      value: |
+        > 不要在这里贴 API Key、Cookie 或其他密钥，公开 Issue 谁都能看到。
+
+  - type: textarea
+    id: body
+    attributes:
+      label: What would you like to discuss / 想聊什么
+    validations:
+      required: true
