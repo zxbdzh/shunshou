@@ -5,6 +5,21 @@
   let scheduled = false;
   let busy = false;
 
+
+  // 面板上的「去设置」「去登录」：内容脚本不能直接打开设置页，经后台转发。
+  const openSettings = () => chrome.runtime.sendMessage({ type: 'baf:open-options' }).catch(() => {});
+  const openLogin = () => window.open('https://passport.bilibili.com/login', '_blank', 'noopener');
+
+  // 失败后的「重试」：复用同一个面板，busy 期间不重复发起。
+  function retryIn(panel) {
+    return () => {
+      if (busy) return;
+      busy = true;
+      classifyAndShow(panel)
+        .catch(error => panel.error(error.message || '出错了'))
+        .finally(() => { busy = false; });
+    };
+  }
   // B 站原版收藏按钮在底部操作栏，类名稳定（.video-fav，title「收藏（E）」）。
   // BewlyBewly 等改版会把顶部 .favorite-entry 藏起来，所以优先用 .video-fav。
   function findFavButton() {
@@ -93,8 +108,9 @@
 
   async function classifyAndShow(panel) {
     const settings = await BAF.storage.getSettings();
+    const retry = retryIn(panel);
     if (!settings.baseUrl || !settings.model) {
-      panel.error('先在扩展设置里填写模型接口和模型名。');
+      panel.error('先在扩展设置里填写模型接口和模型名。', [{ label: '去设置', primary: true, onClick: openSettings }]);
       return;
     }
 
@@ -109,7 +125,15 @@
       nav = await BAF.api.getNav();
     } catch (error) {
       // -101 是 B 站未登录的固定错误码。
-      panel.error(error.code === -101 ? '请先登录 B 站账号。' : `读取账号失败：${error.message}`);
+      panel.error(
+        error.code === -101 ? '请先登录 B 站账号。' : `读取账号失败：${error.message}`,
+        error.code === -101
+          ? [
+              { label: '去登录', primary: true, onClick: openLogin },
+              { label: '重试', onClick: retry }
+            ]
+          : [{ label: '重试', primary: true, onClick: retry }]
+      );
       return;
     }
 
@@ -122,7 +146,7 @@
     const video = getVideoInfo();
     const aid = await resolveAid(video);
     if (!aid) {
-      panel.error('识别不到当前视频的编号，刷新页面再试。');
+      panel.error('识别不到当前视频的编号，刷新页面再试。', [{ label: '重试', primary: true, onClick: retry }]);
       return;
     }
 
@@ -138,7 +162,10 @@
     try {
       plan = BAF.classify.parsePlan(await requestModel(settings, basePrompt), folders);
     } catch (error) {
-      panel.error(`模型请求失败：${error.message}`);
+      panel.error(`模型请求失败：${error.message}`, [
+        { label: '重试', primary: true, onClick: retry },
+        { label: '去设置', onClick: openSettings }
+      ]);
       return;
     }
 
@@ -227,29 +254,37 @@
             reason: plan.newFolder.reason,
             note: `当前已有 ${folders.length} 个收藏夹，B 站对数量有上限`
           },
-          async () => {
-            // 记住已创建的 id：收藏失败重试时不能重复建同名收藏夹
-            if (!createdFolderId) {
-              const created = await BAF.api.createFolder({ title: plan.newFolder.title });
-              // 接口可能直接返回 id，也可能包在 info 里
-              createdFolderId = created && (created.id || (created.info && created.info.id));
-              if (!createdFolderId) throw new Error('收藏夹创建成功但没拿到编号，请到 B 站确认');
+          {
+            confirm: async () => {
+              // 记住已创建的 id：收藏失败重试时不能重复建同名收藏夹
+              if (!createdFolderId) {
+                const created = await BAF.api.createFolder({ title: plan.newFolder.title });
+                // 接口可能直接返回 id，也可能包在 info 里
+                createdFolderId = created && (created.id || (created.info && created.info.id));
+                if (!createdFolderId) throw new Error('收藏夹创建成功但没拿到编号，请到 B 站确认');
+              }
+              await BAF.api.moveResource({ aid, addMediaIds: [createdFolderId] });
+              const entry = await BAF.history.add({
+                type: 'favorite',
+                aid,
+                videoTitle: video.title,
+                folderId: createdFolderId,
+                folderTitle: plan.newFolder.title,
+                createdFolder: true
+              });
+              // AI 说都不合适、用户自己建了新夹，这也是明确偏好；写失败不影响已完成的收藏
+              await BAF.preferences.recordCorrection({
+                video,
+                folder: { folderId: createdFolderId, folderTitle: plan.newFolder.title },
+                suggested: null
+              }).catch(() => {});
+              return entry;
+            },
+            // 撤销只把视频移出新建的收藏夹，空收藏夹留着，避免误删用户后来放进去的东西
+            undo: async entry => {
+              await BAF.api.moveResource({ aid, delMediaIds: [createdFolderId] });
+              await BAF.history.markUndone(entry.id);
             }
-            await BAF.api.moveResource({ aid, addMediaIds: [createdFolderId] });
-            await BAF.history.add({
-              type: 'favorite',
-              aid,
-              videoTitle: video.title,
-              folderId: createdFolderId,
-              folderTitle: plan.newFolder.title,
-              createdFolder: true
-            });
-            // AI 说都不合适、用户自己建了新夹，这也是明确偏好
-            await BAF.preferences.recordCorrection({
-              video,
-              folder: { folderId: createdFolderId, folderTitle: plan.newFolder.title },
-              suggested: null
-            });
           }
         );
         return;
@@ -257,7 +292,8 @@
       panel.error(
         plan.newFolder
           ? `模型建议新建「${plan.newFolder.title}」，但设置里关掉了「允许新建收藏夹」。`
-          : '模型没有给出可用的收藏夹建议，换个模型或稍后再试。'
+          : '模型没有给出可用的收藏夹建议，换个模型或稍后再试。',
+        [{ label: '重试', primary: true, onClick: retry }]
       );
       return;
     }
@@ -272,29 +308,37 @@
         confidence: item.confidence
       });
 
+    // 撤销一次收藏：把视频移出该收藏夹，并把记录标成已撤销。
+    const undoFavorite = async (item, entry) => {
+      await BAF.api.moveResource({ aid, delMediaIds: [item.folderId] });
+      await BAF.history.markUndone(entry.id);
+    };
+
     const top = suggestions[0];
     if (!BAF.decision.needsConfirm(top, settings)) {
       // 达到门槛且用户开了开关：跳过确认直接收藏，但一定写历史，方便撤销。
       panel.progress(steps, steps.length - 1, `把握 ${Math.round(top.confidence * 100)}%，直接收藏到「${top.folderTitle}」…`);
       try {
         await BAF.api.moveResource({ aid, addMediaIds: [top.folderId] });
-        await record(top);
-        // 传 steps.length 表示全部完成，进度条到 100%
-        panel.progress(steps, steps.length, `已直接收藏到「${top.folderTitle}」`);
-        setTimeout(() => panel.close(), 2000);
+        const entry = await record(top).catch(() => null);
+        panel.success(`已直接收藏到「${top.folderTitle}」`, entry && (() => undoFavorite(top, entry)));
       } catch (error) {
-        panel.error(`自动收藏失败：${error.message}`);
+        panel.error(`自动收藏失败：${error.message}`, [{ label: '重试', primary: true, onClick: retry }]);
       }
       return;
     }
 
-    panel.candidates(suggestions, async item => {
-      await BAF.api.moveResource({ aid, addMediaIds: [item.folderId] });
-      await record(item);
-      // 用户没选 AI 的首位候选：记一笔，下次分类会更偏向这个收藏夹
-      if (item.folderId !== suggestions[0].folderId) {
-        await BAF.preferences.recordCorrection({ video, folder: item, suggested: suggestions[0] });
-      }
+    panel.candidates(suggestions, {
+      confirm: async item => {
+        await BAF.api.moveResource({ aid, addMediaIds: [item.folderId] });
+        // 用户没选 AI 的首位候选：记一笔，下次分类会更偏向这个收藏夹
+        if (item.folderId !== suggestions[0].folderId) {
+          await BAF.preferences.recordCorrection({ video, folder: item, suggested: suggestions[0] }).catch(() => {});
+        }
+        // 记录写失败也不影响已完成的收藏，只是这次没有撤销入口
+        return record(item).catch(() => null);
+      },
+      undo: undoFavorite
     });
   }
 
@@ -307,7 +351,7 @@
     const anchor = findFavButton() || event.currentTarget;
     const menu = event.currentTarget.closest('.baf-ai-menu');
     if (menu) delete menu.dataset.open;
-    const panel = BAF.panel.open(anchor);
+    const panel = BAF.panel.open(anchor, { focus: true });
     try {
       await classifyAndShow(panel);
     } catch (error) {
@@ -441,21 +485,32 @@
       const panel = BAF.panel.open(anchor);
       panel.suggestion(
         top,
-        async item => {
-          // 加目标夹、从原夹移出，一步完成改夹
-          await BAF.api.moveResource({ aid, addMediaIds: [item.folderId], delMediaIds: [current.id] });
-          await BAF.history.add({
-            type: 'move',
-            aid,
-            videoTitle: video.title,
-            folderId: item.folderId,
-            folderTitle: item.folderTitle,
-            fromFolderId: current.id,
-            fromFolderTitle: current.title,
-            confidence: item.confidence
-          });
+        {
+          confirm: async item => {
+            // 加目标夹、从原夹移出，一步完成改夹
+            await BAF.api.moveResource({
+              aid,
+              addMediaIds: [item.folderId],
+              delMediaIds: [current.id]
+            });
+            return BAF.history.add({
+              type: 'move',
+              aid,
+              videoTitle: video.title,
+              folderId: item.folderId,
+              folderTitle: item.folderTitle,
+              fromFolderId: current.id,
+              fromFolderTitle: current.title,
+              confidence: item.confidence
+            });
+          },
+          // 撤销改夹：加回原收藏夹、从目标夹移出
+          undo: async (item, entry) => {
+            await BAF.api.moveResource({ aid, addMediaIds: [current.id], delMediaIds: [item.folderId] });
+            await BAF.history.markUndone(entry.id);
+          }
         },
-        { confirm: '改到这里', ok: `已改到「${top.folderTitle}」` }
+        { from: current.title, confirm: '改到这里', ok: `已改到「${top.folderTitle}」` }
       );
     } catch (error) {
       // 顺带功能：失败只记日志，不在看视频时弹错误

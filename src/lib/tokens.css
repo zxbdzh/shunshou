@@ -1,0 +1,76 @@
+/* 顺手收了共享样式变量：视频页面板、弹窗、设置页、管理页、更新公告都用这一套。
+   变量名带 baf- 前缀，注入 B 站页面时不会和站点自己的变量撞名。
+
+   深色有两个触发源，下面两块的取值必须保持一致：
+   - 独立页（<html data-baf-page>）跟随系统；
+   - B 站页面跟随站点自己的深色标记（html[dark] / .bili-dark / .dark），不能跟系统，
+     否则系统深色、B 站浅色时浮层会在浅色页面上变黑。 */
+:root {
+  --baf-font: -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+
+  --baf-ground: #f6f7f8;   /* 页面底 */
+  --baf-surface: #fff;     /* 卡片、浮层 */
+  --baf-line: #e3e5e7;
+  --baf-text: #18191c;
+  --baf-muted: #61666d;    /* 次要文字，对白底约 5.8:1 */
+  --baf-faint: #9499a0;    /* 只给禁用态、占位符和图标，正文不用 */
+  --baf-brand: #00aeec;    /* 进度条、选中底色等非文字 */
+  --baf-brand-text: #0077a8; /* 蓝色文字和实心按钮底：对白底、白字都约 5:1 */
+  --baf-brand-ink: #fff;
+  --baf-brand-soft: rgba(0, 174, 236, .09);
+  --baf-ok: #1a7f37;
+  --baf-danger: #c62f35;
+
+  --baf-warn: #e8833a;      /* 修复类条目的圆点等点缀色 */
+
+  --baf-r-sm: 6px;
+  --baf-r-md: 10px;
+  --baf-r-lg: 12px;
+
+  --baf-shadow: 0 1px 2px rgba(0, 0, 0, .04);
+  --baf-shadow-pop: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 24px rgba(0, 0, 0, .12);
+  --baf-ease: cubic-bezier(.2, .8, .2, 1);
+}
+
+@media (prefers-color-scheme: dark) {
+  :root[data-baf-page] {
+    color-scheme: light dark;
+    --baf-ground: #101114;
+    --baf-surface: #23262b;
+    --baf-line: #2f3238;
+    --baf-text: #e3e5e7;
+    --baf-muted: #9aa0a8;
+    --baf-faint: #6b7178;
+    --baf-brand: #3fc6f5;
+    --baf-brand-text: #3fc6f5;
+    --baf-brand-ink: #04222c;
+    --baf-brand-soft: rgba(63, 198, 245, .14);
+    --baf-ok: #4cc38a;
+    --baf-danger: #ff8a8a;
+
+    --baf-warn: #f0a05a;
+    --baf-shadow: none;
+    --baf-shadow-pop: 0 6px 24px rgba(0, 0, 0, .4);
+  }
+}
+
+html[dark],
+.bili-dark,
+.dark {
+  --baf-ground: #101114;
+  --baf-surface: #23262b;
+  --baf-line: #2f3238;
+  --baf-text: #e3e5e7;
+  --baf-muted: #9aa0a8;
+  --baf-faint: #6b7178;
+  --baf-brand: #3fc6f5;
+  --baf-brand-text: #3fc6f5;
+  --baf-brand-ink: #04222c;
+  --baf-brand-soft: rgba(63, 198, 245, .14);
+  --baf-ok: #4cc38a;
+
+  --baf-warn: #f0a05a;
+  --baf-danger: #ff8a8a;
+  --baf-shadow: none;
+  --baf-shadow-pop: 0 6px 24px rgba(0, 0, 0, .4);
+}

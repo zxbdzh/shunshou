@@ -14,6 +14,10 @@
   const reportSummaryEl = document.getElementById('report-summary');
   const reportBodyEl = document.getElementById('report-body');
 
+  const barEl = document.getElementById('batch-bar');
+  const barFill = barEl.firstElementChild;
+  const checkAllEl = document.getElementById('checkAll');
+
   let folders = [];
   let rows = [];
   let stopRequested = false;
@@ -21,6 +25,17 @@
   function setStatus(el, text, kind) {
     el.textContent = text;
     el.className = `status${kind ? ' ' + kind : ''}`;
+  }
+
+  // 进度条只动 transform，和视频页面板同一种细条
+  function setProgress(done, total) {
+    barEl.hidden = false;
+    barFill.style.transform = `scaleX(${total ? Math.min(done / total, 1) : 0})`;
+  }
+
+  function clearProgress() {
+    barEl.hidden = true;
+    barFill.style.transform = 'scaleX(0)';
   }
 
   function fmtTime(ms) {
@@ -157,7 +172,7 @@
     }
 
     const btn = document.createElement('button');
-    btn.className = 'undo';
+    btn.className = 'btn';
     btn.type = 'button';
     btn.textContent = '撤销';
     btn.addEventListener('click', async () => {
@@ -224,9 +239,14 @@
 
   function updateApplyState() {
     const selected = rows.filter(row => row.selected && row.suggestion && row.aid).length;
+    const selectable = rows.filter(row => row.suggestion && row.aid && !row.done).length;
     applyBtn.hidden = rows.length === 0;
     applyBtn.disabled = selected === 0;
     applyBtn.textContent = selected ? `执行勾选（${selected}）` : '执行勾选';
+    // 表头全选框：有建议且还没移动的才算可选，部分选中显示半选
+    checkAllEl.disabled = selectable === 0;
+    checkAllEl.checked = selectable > 0 && selected === selectable;
+    checkAllEl.indeterminate = selected > 0 && selected < selectable;
   }
 
   function renderReport(folder) {
@@ -242,18 +262,29 @@
       const cb = document.createElement('input');
       cb.type = 'checkbox';
       cb.checked = row.selected;
-      cb.disabled = !row.suggestion;
       cb.addEventListener('change', () => {
         row.selected = cb.checked;
         updateApplyState();
       });
+      cb.disabled = !row.suggestion || row.done;
       checkCell.appendChild(cb);
       tr.appendChild(checkCell);
 
       tr.appendChild(cell(row.title || '（无标题）', 'c-title'));
-      tr.appendChild(cell(row.suggestion ? row.suggestion.folderTitle : '—'));
+      tr.appendChild(cell(row.suggestion ? row.suggestion.folderTitle : '—', 'c-folder'));
       tr.appendChild(cell(row.suggestion ? `${Math.round(row.suggestion.confidence * 100)}%` : '—', 'c-conf'));
-      tr.appendChild(cell(row.error || (row.suggestion && row.suggestion.reason) || '', 'c-reason'));
+      // 移动过的行不回到「等待执行」状态，理由栏直接写结果
+      const reasonCell = cell('', 'c-reason');
+      if (row.error) {
+        if (row.failed) reasonCell.classList.add('err'); // 扫描阶段的说明（已在原夹、没有建议）保持灰色
+        reasonCell.textContent = row.error;
+      } else if (row.done) {
+        reasonCell.classList.add('done');
+        reasonCell.textContent = '已移动';
+      } else {
+        reasonCell.textContent = (row.suggestion && row.suggestion.reason) || '';
+      }
+      tr.appendChild(reasonCell);
       reportBodyEl.appendChild(tr);
     });
     updateApplyState();
@@ -304,7 +335,10 @@
         },
         {
           folderId: Number(folderId),
-          onProgress: p => setStatus(batchStatusEl, `分类中 ${p.done}/${p.total}…`),
+          onProgress: p => {
+            setStatus(batchStatusEl, `分类中 ${p.done}/${p.total}…`);
+            setProgress(p.done, p.total);
+          },
           shouldStop: () => stopRequested
         }
       );
@@ -316,6 +350,7 @@
     } finally {
       scanBtn.disabled = false;
       stopBtn.hidden = true;
+      clearProgress();
     }
   }
 
@@ -336,7 +371,10 @@
         // 先确认 bridge 可用；否则 runMoves 会把连接错误当成单条失败吞掉，没法换标签重试
         if (!(await waitForBridge(tab.id, 2000))) throw new Error('Receiving end does not exist');
         return BAF.batch.runMoves(rows, payload => callBili(tab, 'moveResource', [payload]), {
-          onProgress: p => setStatus(batchStatusEl, `移动中 ${p.done}/${p.total}…`),
+          onProgress: p => {
+            setStatus(batchStatusEl, `移动中 ${p.done}/${p.total}…`);
+            setProgress(p.done, p.total);
+          },
           shouldStop: () => stopRequested
         });
       });
@@ -360,11 +398,18 @@
       for (const result of results) {
         if (!remainingAids.has(String(result.aid))) continue;
         const row = rows.find(r => String(r.aid) === String(result.aid));
-        if (row) row.error = result.error || '移动失败，视频仍在原收藏夹';
+        if (row) {
+          row.error = result.error || '移动失败，视频仍在原收藏夹';
+          row.failed = true; // 只有执行阶段的失败标红
+        }
       }
       // 每次成功移动都留痕，之后可以单条撤销；同时取消勾选，避免重复执行。
-      for (const row of moved) {
+      for (const result of moved) {
+        // runMoves 返回的是行的副本，状态要写回 rows 里的原行，否则取消勾选和「已移动」都不生效
+        const row = rows.find(r => String(r.aid) === String(result.aid));
+        if (!row) continue;
         row.selected = false;
+        row.done = true;
         await BAF.history.add({
           type: 'move',
           aid: row.aid,
@@ -390,12 +435,20 @@
       applyBtn.disabled = false;
       scanBtn.disabled = false;
       stopBtn.hidden = true;
+      clearProgress();
       updateApplyState();
     }
   }
 
   scanBtn.addEventListener('click', scan);
   applyBtn.addEventListener('click', applyMoves);
+
+  checkAllEl.addEventListener('change', () => {
+    for (const row of rows) {
+      if (row.suggestion && row.aid && !row.done) row.selected = checkAllEl.checked;
+    }
+    renderReport(folders.find(f => String(f.id) === String(folderEl.value)));
+  });
   stopBtn.addEventListener('click', () => {
     stopRequested = true;
     setStatus(batchStatusEl, '正在停止，当前这一条完成后结束…');

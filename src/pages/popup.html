@@ -1,40 +1,29 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-baf-page>
 <head>
 <meta charset="utf-8">
 <title>顺手收了</title>
+<link rel="stylesheet" href="../lib/tokens.css">
 <style>
-  /* 工具栏弹窗：只放最常改的三项，完整设置跳独立页。 */
+  /* 工具栏弹窗：只放最常改的三项，完整设置跳独立页。
+     颜色和字体取自 tokens.css；这里只把局部名字指过去，省得逐条改名。 */
   :root {
-    --bg: #fff;
-    --panel: #f6f7f8;
-    --line: #e3e5e7;
-    --text: #18191c;
-    --muted: #61666d;
-    --faint: #9499a0;
-    --brand: #00aeec;
-    --brand-ink: #fff;
-    --brand-soft: rgba(0, 174, 236, .09);
-    --ok: #2e9e5b;
-  }
-  @media (prefers-color-scheme: dark) {
-    :root {
-      --bg: #191a1f;
-      --panel: #22242a;
-      --line: #2f3138;
-      --text: #e7e9ec;
-      --muted: #9aa0a8;
-      --faint: #6b7178;
-      --brand: #3fc6f5;
-      --brand-ink: #04222c;
-      --brand-soft: rgba(63, 198, 245, .14);
-    }
+    --bg: var(--baf-surface);
+    --panel: var(--baf-ground);
+    --line: var(--baf-line);
+    --text: var(--baf-text);
+    --muted: var(--baf-muted);
+    --faint: var(--baf-faint);
+    --brand: var(--baf-brand-text);
+    --brand-ink: var(--baf-brand-ink);
+    --brand-soft: var(--baf-brand-soft);
+    --ok: var(--baf-ok);
   }
   * { box-sizing: border-box; }
   body {
     width: 312px; margin: 0;
     background: var(--bg); color: var(--text);
-    font: 13px/1.55 -apple-system, "Segoe UI", "PingFang SC", "Microsoft YaHei", sans-serif;
+    font: 13px/1.55 var(--baf-font);
   }
   .head {
     display: flex; align-items: center; justify-content: space-between;
@@ -49,7 +38,7 @@
   }
   .link {
     border: 0; background: transparent; color: var(--muted);
-    font: inherit; font-size: 12px; cursor: pointer; padding: 4px 6px; border-radius: 6px;
+    font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: var(--baf-r-sm);
   }
   .link:hover { background: var(--brand-soft); color: var(--brand); }
 
@@ -63,14 +52,14 @@
   .row:first-child { border-top: 0; }
   .row.hidden { display: none; }
   .row strong { display: block; font-weight: 600; font-size: 13px; }
-  .row small { display: block; margin-top: 1px; color: var(--muted); font-size: 11.5px; }
+  .row small { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; }
 
   select {
     max-width: 132px;
     padding: 6px 26px 6px 8px;
-    border: 1px solid var(--line); border-radius: 7px;
+    border: 1px solid var(--line); border-radius: var(--baf-r-sm);
     background-color: var(--panel); color: var(--text);
-    font: inherit; font-size: 12px; outline: none;
+    font: inherit; font-size: 13px; outline: none;
     appearance: none;
     -webkit-appearance: none;
     /* 系统箭头在深色下配色不受控，统一换成自绘的 */
@@ -92,7 +81,7 @@
     background: #fff; box-shadow: 0 1px 2px rgba(0, 0, 0, .2);
     transition: transform .18s;
   }
-  input.switch:checked { background: var(--brand); }
+  input.switch:checked { background: var(--baf-brand); }
   input.switch:checked::after { transform: translateX(17px); }
 
   .foot {
@@ -108,14 +97,14 @@
     background: var(--brand-soft);
   }
   .ask.hidden { display: none; }
-  .ask strong { display: block; font-size: 12.5px; }
-  .ask p { margin: 3px 0 10px; font-size: 11.5px; color: var(--muted); line-height: 1.5; }
+  .ask strong { display: block; font-size: 13px; }
+  .ask p { margin: 3px 0 10px; font-size: 13px; color: var(--muted); line-height: 1.5; }
   .ask-actions { display: flex; gap: 8px; }
   .mini {
     padding: 5px 14px;
-    border: 1px solid var(--line); border-radius: 7px;
+    border: 1px solid var(--line); border-radius: var(--baf-r-sm);
     background: var(--bg); color: var(--text);
-    font: inherit; font-size: 12px; cursor: pointer;
+    font: inherit; font-size: 13px; cursor: pointer;
   }
   .mini:hover { border-color: var(--brand); color: var(--brand); }
   .mini.primary {
@@ -123,9 +112,9 @@
     color: var(--brand-ink); font-weight: 600;
   }
   .mini.primary:hover { color: var(--brand-ink); filter: brightness(1.06); }
-  .status { font-size: 11.5px; color: var(--muted); }
+  .status { font-size: 13px; color: var(--muted); }
   .status.ok { color: var(--ok); }
-  .warn { color: var(--faint); font-size: 11.5px; }
+  .warn { color: var(--baf-faint); font-size: 13px; }
   .warn.hidden { display: none; }
 </style>
 </head>

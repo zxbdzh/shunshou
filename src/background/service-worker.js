@@ -13,6 +13,12 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     sendResponse({ ok: true, version: chrome.runtime.getManifest().version });
     return true;
   }
+  // 内容脚本不能直接打开设置页，由后台代开。
+  if (message.type === 'baf:open-options') {
+    chrome.runtime.openOptionsPage();
+    sendResponse({ ok: true });
+    return false;
+  }
 
   if (message.type === 'baf:classify') {
     const { config, system, user, webSearch } = message;

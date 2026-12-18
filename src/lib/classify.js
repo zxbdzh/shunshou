@@ -55,6 +55,9 @@
       out.push({
         folderId: folder.id,
         folderTitle: folder.title,
+
+        // 收藏夹里已有多少视频：候选列表上直接显示，接口本来就带，不用额外请求
+        mediaCount: folder.media_count ?? null,
         confidence: Math.max(0, Math.min(1, confidence)),
         reason: String(item?.reason || '').slice(0, 200)
       });

@@ -1,86 +1,106 @@
 <!doctype html>
-<html lang="zh-CN">
+<html lang="zh-CN" data-baf-page>
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>顺手收了 · 管理</title>
-<style>
-  :root { color-scheme: light; }
-  body { font: 14px/1.6 system-ui, "Microsoft YaHei", sans-serif; margin: 0; padding: 20px 24px; color: #18191c; background: #fff; }
-  header { display: flex; align-items: baseline; gap: 12px; margin-bottom: 4px; }
-  h1 { font-size: 17px; margin: 0; }
-  h2 { font-size: 15px; margin: 24px 0 10px; }
-  a { color: #0066cc; text-decoration: none; font-size: 13px; }
-  a:hover { text-decoration: underline; }
-  p.hint { color: #61666d; margin: 0 0 14px; font-size: 13px; }
-  .status { min-height: 20px; margin: 6px 0 10px; font-size: 13px; }
-  .status.err { color: #d03050; }
-  .status.ok { color: #1a7f37; }
-  .empty { padding: 32px; text-align: center; color: #9499a0; border: 1px dashed #e3e5e7; border-radius: 8px; }
-  .toolbar { display: flex; gap: 8px; align-items: center; }
-  select { padding: 5px 8px; border: 1px solid #e3e5e7; border-radius: 6px; background: #fff; min-width: 220px; }
-  button { font: inherit; font-size: 13px; padding: 5px 14px; border: 1px solid #e3e5e7; border-radius: 6px; background: #f1f2f3; cursor: pointer; }
-  button.primary { background: #00aeec; border-color: #00aeec; color: #fff; }
-  button:disabled { opacity: .55; cursor: default; }
-  ul { list-style: none; margin: 0; padding: 0; border: 1px solid #e3e5e7; border-radius: 8px; overflow: hidden; }
-  li { display: flex; align-items: center; gap: 12px; padding: 10px 12px; border-bottom: 1px solid #f1f2f3; }
-  li:last-child { border-bottom: 0; }
-  .meta { flex: 1; min-width: 0; }
-  .title { font-weight: 500; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  .sub { color: #9499a0; font-size: 12px; }
-  .tag { flex: 0 0 auto; font-size: 12px; padding: 1px 8px; border-radius: 10px; background: #f1f2f3; color: #61666d; }
-  .tag.done { background: #fff1f0; color: #d03050; }
-  button.undo { flex: 0 0 auto; border-color: #0066cc; color: #0066cc; background: #fff; padding: 3px 12px; }
-  button.undo:hover { background: #e8f3ff; }
-  .report-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-  .report-head span { flex: 1; color: #61666d; font-size: 13px; }
-  table { width: 100%; border-collapse: collapse; font-size: 13px; }
-  th, td { text-align: left; padding: 6px 8px; border-bottom: 1px solid #f1f2f3; vertical-align: top; }
-  th { font-weight: 500; color: #61666d; background: #fafafa; }
-  td.c-title { max-width: 320px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-  td.c-reason { color: #61666d; }
-  td.c-conf { white-space: nowrap; }
-  input[type=checkbox] { width: 15px; height: 15px; }
-</style>
+<link rel="stylesheet" href="../lib/tokens.css">
+<link rel="stylesheet" href="pages.css">
 </head>
 <body>
-  <header>
-    <h1>顺手收了 · 管理</h1>
-    <a href="options.html">设置</a>
-  </header>
-  <p class="hint">批量整理会先把整个收藏夹分类成报告，你勾选后才会移动；下面的历史记录可以单条撤销。</p>
-
-  <h2>批量整理</h2>
-  <div class="toolbar">
-    <select id="folder" disabled><option>读取收藏夹…</option></select>
-    <button id="scan" disabled>扫描并生成报告</button>
-    <button id="apply" class="primary" hidden>执行勾选</button>
-    <button id="stop" hidden>停止</button>
-  </div>
-  <p class="status" id="batch-status"></p>
-  <div id="report" hidden>
-    <div class="report-head">
-      <span id="report-summary"></span>
+<div class="shell">
+  <aside class="side">
+        <div class="brand">
+      <span class="brand-mark" aria-hidden="true">
+        <svg viewBox="15 14 100 100" width="18" height="18" fill="currentColor"><path d="M55 17Q60 48 91 53Q60 58 55 89Q50 58 19 53Q50 48 55 17Z"/><path d="M96 81Q98 94 111 96Q98 98 96 111Q94 98 81 96Q94 94 96 81Z"/></svg>
+      </span>
+      <div>
+        <strong>顺手收了</strong>
+        <small>管理</small>
+      </div>
     </div>
-    <table>
-      <thead>
-        <tr><th></th><th>视频</th><th>建议收藏夹</th><th>把握</th><th>理由</th></tr>
-      </thead>
-      <tbody id="report-body"></tbody>
-    </table>
-  </div>
 
-  <h2>操作历史</h2>
-  <p class="status" id="history-status"></p>
-  <div class="empty" id="empty">还没有操作记录</div>
-  <ul id="list" hidden></ul>
+    <nav id="nav" aria-label="管理分区">
+      <button type="button" data-target="sec-batch" class="active">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+        批量整理
+      </button>
+      <button type="button" data-target="sec-history">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
+        操作历史
+      </button>
+    </nav>
 
-  <script src="../lib/storage.js"></script>
-  <script src="../lib/prompts.js"></script>
-  <script src="../lib/classify.js"></script>
-  <script src="../lib/rate-limit.js"></script>
-  <script src="../lib/batch.js"></script>
-  <script src="../lib/history.js"></script>
-  <script src="manage.js"></script>
+    <div class="side-foot">
+      <a href="options.html">← 回到设置</a>
+    </div>
+  </aside>
+
+  <main>
+    <div class="topbar">
+      <h1>管理</h1>
+    </div>
+
+    <section class="sec" id="sec-batch">
+      <div class="sec-head">
+        <h2>批量整理</h2>
+        <p>先把整个收藏夹分类成报告，你勾选后才会移动。</p>
+      </div>
+
+      <div class="card">
+        <div class="toolbar">
+          <select id="folder" disabled aria-label="选择收藏夹"><option>读取收藏夹…</option></select>
+          <button id="scan" type="button" class="btn" disabled>扫描并生成报告</button>
+          <button id="apply" type="button" class="btn primary" hidden>执行勾选</button>
+          <button id="stop" type="button" class="btn" hidden>停止</button>
+        </div>
+        <div class="bar" id="batch-bar" hidden><i></i></div>
+        <p class="status" id="batch-status" role="status" aria-live="polite"></p>
+      </div>
+
+      <div class="card" id="report" hidden>
+        <div class="report-head">
+          <span id="report-summary"></span>
+        </div>
+        <div class="table-wrap">
+          <table>
+            <thead>
+              <tr>
+                <th><input type="checkbox" id="checkAll" aria-label="全选有建议的视频"></th>
+                <th>视频</th>
+                <th>建议收藏夹</th>
+                <th>把握</th>
+                <th>理由</th>
+              </tr>
+            </thead>
+            <tbody id="report-body"></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+
+    <section class="sec" id="sec-history">
+      <div class="sec-head">
+        <h2>操作历史</h2>
+        <p>每次收藏和移动都会留痕，可以单条撤销。</p>
+      </div>
+
+      <div class="card">
+        <p class="status" id="history-status" role="status" aria-live="polite"></p>
+        <div class="empty" id="empty">还没有操作记录</div>
+        <ul class="hist" id="list" hidden></ul>
+      </div>
+    </section>
+  </main>
+</div>
+
+<script src="../lib/storage.js"></script>
+<script src="../lib/prompts.js"></script>
+<script src="../lib/classify.js"></script>
+<script src="../lib/rate-limit.js"></script>
+<script src="../lib/batch.js"></script>
+<script src="../lib/history.js"></script>
+<script src="nav.js"></script>
+<script src="manage.js"></script>
 </body>
 </html>

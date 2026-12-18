@@ -40,13 +40,13 @@
         "src/content/panel.js",
         "src/content/content.js"
       ],
-      "css": ["src/content/content.css"],
+      "css": ["src/lib/tokens.css", "src/content/content.css"],
       "run_at": "document_idle"
     },
     {
       "matches": ["https://www.bilibili.com/*"],
       "js": ["src/lib/changelog.js", "src/content/whatsnew-dialog.js", "src/content/whatsnew.js"],
-      "css": ["src/content/whatsnew.css"],
+      "css": ["src/lib/tokens.css", "src/content/whatsnew.css"],
       "run_at": "document_idle"
     }
   ],
