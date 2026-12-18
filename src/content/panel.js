@@ -10,12 +10,22 @@
   const esc = s =>
     String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
+  // 系统开了「减少动态效果」时不做关闭动画，直接移除
+  const reducedMotion = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+  // 关闭：先播完缩回动画再移除。current 立刻置空，这 160ms 里再打开的面板不受影响。
   function close() {
     clearTimeout(timer);
     if (!current) return;
     document.removeEventListener('keydown', onKey, true);
-    current.remove();
+    const el = current;
     current = null;
+    if (reducedMotion()) {
+      el.remove();
+      return;
+    }
+    el.classList.add('is-leaving');
+    setTimeout(() => el.remove(), 160);
   }
 
   function onKey(event) {
@@ -27,14 +37,19 @@
   }
 
   // 朝下展开；只有按钮贴近视口底部时才朝上。方向在打开时定死，之后内容变高不会换边。
+  // 朝下展开；只有按钮贴近视口底部时才朝上。方向在打开时定死，之后内容变高不会换边。
   function position(el, anchor) {
     const rect = anchor.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 332));
-    const top = el.dataset.side === 'up'
+    const up = el.dataset.side === 'up';
+    const top = up
       ? rect.top + window.scrollY - el.offsetHeight - 8
       : rect.bottom + window.scrollY + 8;
     el.style.top = `${Math.max(8, top)}px`;
     el.style.left = `${left}px`;
+    // 长出动画的起点落在按钮上：朝下贴按钮右沿，朝上贴按钮左沿
+    const ax = (up ? rect.left : rect.right) + window.scrollX - left;
+    el.style.setProperty('--baf-origin', `${Math.max(0, Math.min(320, ax))}px ${up ? el.offsetHeight + 8 : -8}px`);
   }
 
   // focus：用户点「顺手收了」打开时把焦点交给面板，键盘能直接 Tab 进来；
@@ -59,6 +74,12 @@
     `;
     document.body.appendChild(el);
     position(el, anchor);
+    // 指针高光：只写两个 CSS 变量，亮块的位置交给样式里的径向渐变
+    el.addEventListener('pointermove', event => {
+      const box = el.getBoundingClientRect();
+      el.style.setProperty('--baf-gx', `${event.clientX - box.left}px`);
+      el.style.setProperty('--baf-gy', `${event.clientY - box.top}px`);
+    });
     el.querySelector('.baf-panel-close').addEventListener('click', close);
     document.addEventListener('keydown', onKey, true);
     current = el;

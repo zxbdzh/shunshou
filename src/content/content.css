@@ -2,24 +2,27 @@
    颜色、圆角、字体都取自 src/lib/tokens.css；深色由 tokens.css 跟随 B 站页面的深色标记切换，
    这里不再写死颜色。 */
 
-/* hover 收藏按钮时出现的二级菜单：
-   视觉对齐 B 站浮层（白底、圆角、柔和投影），出现时轻微上浮淡入 */
+/* hover 收藏按钮时出现的二级菜单：玻璃材质，从按钮下沿长出 */
 .baf-ai-menu {
   position: absolute;
   z-index: 99998;
   min-width: 132px;
   padding: 4px;
-  background: var(--baf-surface);
-  border-radius: var(--baf-r-md);
-  box-shadow: var(--baf-shadow-pop);
+  background: var(--baf-glass-tint);
+  -webkit-backdrop-filter: var(--baf-glass-filter);
+  backdrop-filter: var(--baf-glass-filter);
+  border: 1px solid var(--baf-glass-edge);
+  border-radius: var(--baf-r-lg);
+  box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
   opacity: 0;
   visibility: hidden;
-  transform: translateY(-4px);
+  transform: translateY(-4px) scale(.96);
+  transform-origin: 50% 0;
   /* visibility 是离散属性，显示时必须立即生效，只在收起时延后到淡出结束 */
   transition:
-    opacity .16s var(--baf-ease),
-    transform .16s var(--baf-ease),
-    visibility 0s linear .16s;
+    opacity var(--baf-dur-fast) var(--baf-ease),
+    transform var(--baf-dur) var(--baf-spring),
+    visibility 0s linear var(--baf-dur-fast);
 }
 
 .baf-ai-menu[data-open] {
@@ -27,8 +30,8 @@
   visibility: visible;
   transform: none;
   transition:
-    opacity .16s var(--baf-ease),
-    transform .16s var(--baf-ease),
+    opacity var(--baf-dur-fast) var(--baf-ease),
+    transform var(--baf-dur) var(--baf-spring),
     visibility 0s;
 }
 
@@ -46,7 +49,7 @@
   font: 13px/1.4 var(--baf-font);
   text-align: left;
   cursor: pointer;
-  transition: background .12s ease;
+  transition: background .12s ease, transform .2s var(--baf-spring);
 }
 
 .baf-ai-menu-item svg {
@@ -55,14 +58,15 @@
 }
 
 .baf-ai-menu-item:hover {
-  background: var(--baf-ground);
+  background: var(--baf-glass-row-hover);
 }
 
 .baf-ai-menu-item:active {
   background: var(--baf-brand-soft);
+  transform: scale(.97);
 }
 
-/* 建议浮层 */
+/* 建议浮层：玻璃材质，从工具栏按钮的位置长出来 */
 .baf-panel {
   position: absolute;
   z-index: 99999;
@@ -71,13 +75,17 @@
   max-height: calc(100vh - 16px);
   display: flex;
   flex-direction: column;
-  background: var(--baf-surface);
+  background: var(--baf-glass-tint);
+  -webkit-backdrop-filter: var(--baf-glass-filter);
+  backdrop-filter: var(--baf-glass-filter);
   color: var(--baf-text);
-  border: 1px solid var(--baf-line);
-  border-radius: var(--baf-r-md);
-  box-shadow: var(--baf-shadow-pop);
+  border: 1px solid var(--baf-glass-edge);
+  border-radius: var(--baf-r-glass);
+  box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
   font: 13px/1.6 var(--baf-font);
-  animation: baf-rise .16s var(--baf-ease);
+  /* 长出动画的起点由 panel.js 写进 --baf-origin（朝下是按钮右端，朝上是按钮左端） */
+  transform-origin: var(--baf-origin, 50% 0);
+  animation: baf-pop var(--baf-dur-spring) var(--baf-spring) both;
 }
 
 /* 面板本身只用来接住焦点，焦点环留给里面的控件 */
@@ -85,11 +93,40 @@
   outline: none;
 }
 
-@keyframes baf-rise {
+@keyframes baf-pop {
   from {
     opacity: 0;
-    transform: translateY(-4px);
+    transform: scale(.84);
   }
+}
+
+/* 关闭：快速缩回，不等弹簧。关闭时移除会在 160ms 后执行 */
+.baf-panel.is-leaving {
+  pointer-events: none;
+  animation: baf-leave var(--baf-dur-fast) var(--baf-ease) forwards;
+}
+
+@keyframes baf-leave {
+  to {
+    opacity: 0;
+    transform: scale(.94);
+  }
+}
+
+/* 指针高光：指针移到哪，玻璃表面就在哪亮一块 */
+.baf-panel::before {
+  content: '';
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  pointer-events: none;
+  background: radial-gradient(200px circle at var(--baf-gx, 50%) var(--baf-gy, 0%), var(--baf-glass-glow), transparent 70%);
+  opacity: 0;
+  transition: opacity .25s ease;
+}
+
+.baf-panel:hover::before {
+  opacity: 1;
 }
 
 .baf-panel-head {
@@ -113,11 +150,15 @@
   font-size: 18px;
   line-height: 1;
   cursor: pointer;
+  transition: background .15s ease, color .15s ease, transform .2s var(--baf-spring);
+}
+.baf-panel-close:hover {
+  background: var(--baf-glass-row-hover);
+  color: var(--baf-text);
 }
 
-.baf-panel-close:hover {
-  background: var(--baf-ground);
-  color: var(--baf-text);
+.baf-panel-close:active {
+  transform: scale(.88);
 }
 
 .baf-panel-body {
@@ -125,6 +166,19 @@
   min-height: 0;
   overflow: auto;
   padding: 8px 12px 12px;
+}
+
+
+/* 状态切换（加载 → 候选 → 成功或失败）时，新内容轻微上浮淡入 */
+.baf-panel-body > * {
+  animation: baf-swap var(--baf-dur) var(--baf-spring) both;
+}
+
+@keyframes baf-swap {
+  from {
+    opacity: 0;
+    transform: translateY(6px);
+  }
 }
 
 .baf-panel-foot {
@@ -263,7 +317,7 @@
   margin: 0 0 8px;
   border: 1px solid var(--baf-line);
   border-radius: var(--baf-r-sm);
-  background: var(--baf-surface);
+  background: var(--baf-glass-row);
   color: var(--baf-text);
   font: inherit;
   text-align: left;
@@ -274,21 +328,22 @@ button.baf-cand {
   transition:
     border-color .15s ease,
     background .15s ease,
-    transform .09s ease;
+    transform .25s var(--baf-spring);
 }
 
 button.baf-cand:hover {
   border-color: var(--baf-brand);
-  background: var(--baf-brand-soft);
+  background: var(--baf-glass-row-hover);
 }
 
 button.baf-cand:active {
-  transform: scale(.985);
+  transform: scale(.97);
 }
 
 /* 首选：边框用主色，和其余候选区分开 */
 .baf-cand.best {
   border-color: var(--baf-brand);
+  background: var(--baf-brand-soft);
 }
 
 .baf-cand-top {
@@ -370,15 +425,16 @@ button.baf-cand:active {
   padding: 4px 14px;
   border: 1px solid var(--baf-line);
   border-radius: var(--baf-r-sm);
-  background: var(--baf-surface);
+  background: var(--baf-glass-row);
   color: var(--baf-text);
   font: inherit;
   cursor: pointer;
   transition:
     border-color .15s ease,
     color .15s ease,
+    background .15s ease,
     filter .15s ease,
-    transform .09s ease;
+    transform .25s var(--baf-spring);
 }
 
 .baf-btn:hover {
@@ -387,7 +443,7 @@ button.baf-cand:active {
 }
 
 .baf-btn:active {
-  transform: scale(.985);
+  transform: scale(.96);
 }
 
 .baf-btn.primary {
@@ -423,6 +479,10 @@ button.baf-cand:active {
   .baf-ai-menu[data-open],
   .baf-ai-menu-item,
   .baf-panel,
+  .baf-panel.is-leaving,
+  .baf-panel::before,
+  .baf-panel-body > *,
+  .baf-panel-close,
   .baf-progress i,
   .baf-steps li.active::before,
   button.baf-cand,

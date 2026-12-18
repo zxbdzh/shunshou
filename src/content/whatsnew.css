@@ -12,13 +12,13 @@
   justify-content: center;
   padding: 24px;
   background: rgba(12, 13, 16, .42);
-  backdrop-filter: blur(6px) saturate(120%);
-  -webkit-backdrop-filter: blur(6px) saturate(120%);
+  backdrop-filter: blur(10px) saturate(120%);
+  -webkit-backdrop-filter: blur(10px) saturate(120%);
   opacity: 0;
   transition: opacity .2s ease;
   font: 14px/1.6 var(--baf-font);
   /* 颜色跟随 tokens.css：独立页看系统深色，B 站页面看它自己的深色标记 */
-  --baf-wn-bg: var(--baf-surface);
+  --baf-wn-bg: var(--baf-glass-tint);
   --baf-wn-line: var(--baf-line);
   --baf-wn-text: var(--baf-text);
   --baf-wn-muted: var(--baf-muted);
@@ -27,6 +27,7 @@
   --baf-wn-brand-ink: var(--baf-brand-ink);
   --baf-wn-fix: var(--baf-warn);
 }
+
 .baf-wn-overlay.is-open { opacity: 1; }
 
 .baf-wn-dialog {
@@ -35,15 +36,18 @@
   display: flex;
   flex-direction: column;
   background: var(--baf-wn-bg);
+  -webkit-backdrop-filter: var(--baf-glass-filter);
+  backdrop-filter: var(--baf-glass-filter);
   color: var(--baf-wn-text);
-  border: 1px solid var(--baf-wn-line);
-  border-radius: var(--baf-r-lg);
-  box-shadow: 0 24px 60px rgba(0, 0, 0, .24);
-  transform: translateY(10px);
-  transition: transform .22s cubic-bezier(.2, .7, .2, 1);
+  border: 1px solid var(--baf-glass-edge);
+  border-radius: var(--baf-r-glass);
+  box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
+  opacity: 0;
+  transform: translateY(8px) scale(.94);
+  transition: transform var(--baf-dur-spring) var(--baf-spring), opacity .2s ease;
   text-align: left;
 }
-.baf-wn-overlay.is-open .baf-wn-dialog { transform: none; }
+.baf-wn-overlay.is-open .baf-wn-dialog { transform: none; opacity: 1; }
 
 .baf-wn-head {
   padding: 20px 22px 12px;
@@ -137,10 +141,10 @@
   font: inherit;
   font-weight: 600;
   cursor: pointer;
-  transition: filter .15s, transform .06s;
+  transition: filter .15s, transform .2s var(--baf-spring);
 }
 .baf-wn-ok:hover { filter: brightness(1.06); }
-.baf-wn-ok:active { transform: translateY(1px); }
+.baf-wn-ok:active { transform: scale(.96); }
 .baf-wn-ok:focus-visible,
 .baf-wn-link:focus-visible {
   outline: 2px solid var(--baf-wn-brand);
@@ -158,4 +162,12 @@
   .baf-wn-grow { display: none; }
   .baf-wn-link { order: 2; margin-right: auto; }
   .baf-wn-ok { order: 3; }
+}
+
+
+/* 系统开了「减少动态效果」：弹窗直接淡入，不做缩放 */
+@media (prefers-reduced-motion: reduce) {
+  .baf-wn-overlay,
+  .baf-wn-dialog,
+  .baf-wn-ok { transition: none; }
 }

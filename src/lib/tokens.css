@@ -30,6 +30,35 @@
   --baf-shadow: 0 1px 2px rgba(0, 0, 0, .04);
   --baf-shadow-pop: 0 1px 2px rgba(0, 0, 0, .04), 0 6px 24px rgba(0, 0, 0, .12);
   --baf-ease: cubic-bezier(.2, .8, .2, 1);
+
+  /* 液体玻璃：模糊提饱和做底，上面盖一层染色保证文字可读。
+     染色浓度和玻璃上的文字色按「下面是最坏的纯黑或纯白时，文字仍 ≥ 4.5:1」定，test/glass.test.js 会核。 */
+  --baf-glass-filter: blur(28px) saturate(180%);
+  --baf-glass-tint: rgba(255, 255, 255, .78);
+  --baf-glass-edge: rgba(255, 255, 255, .6);
+  --baf-glass-rim: inset 0 1px 0 rgba(255, 255, 255, .9), inset 0 -1px 0 rgba(255, 255, 255, .3);
+  --baf-glass-shadow: 0 20px 50px rgba(20, 30, 50, .2), 0 2px 8px rgba(20, 30, 50, .08);
+  --baf-glass-row: rgba(255, 255, 255, .42);       /* 玻璃上的行、按钮底 */
+  --baf-glass-row-hover: rgba(255, 255, 255, .7);
+  --baf-glass-glow: rgba(255, 255, 255, .35);      /* 指针高光 */
+  --baf-glass-muted: #4a4f57;                       /* 玻璃上的次要文字，比普通次要色深一档 */
+  --baf-glass-brand-text: #00597e;                  /* 玻璃上的蓝色、成功、失败文字都要更深才读得清 */
+  --baf-glass-ok: #12602a;
+  --baf-glass-danger: #a01c23;
+  --baf-r-glass: 22px;
+
+  /* 独立页和弹窗自己的柔和背景：玻璃要有东西在下面才显形 */
+  --baf-ambient:
+    radial-gradient(120% 90% at 0% 0%, rgba(0, 174, 236, .22), transparent 60%),
+    radial-gradient(90% 80% at 100% 0%, rgba(124, 110, 255, .18), transparent 55%),
+    radial-gradient(100% 90% at 100% 100%, rgba(255, 166, 84, .18), transparent 60%),
+    var(--baf-ground);
+
+  /* 动效：--baf-ease 是 iOS 式减速，用于小反馈；--baf-spring 是轻微回弹的弹簧，用于面板和弹窗 */
+  --baf-spring: cubic-bezier(.2, .8, .2, 1);
+  --baf-dur-fast: .16s;
+  --baf-dur: .32s;
+  --baf-dur-spring: .6s;
 }
 
 @media (prefers-color-scheme: dark) {
@@ -51,6 +80,19 @@
     --baf-warn: #f0a05a;
     --baf-shadow: none;
     --baf-shadow-pop: 0 6px 24px rgba(0, 0, 0, .4);
+
+    --baf-glass-filter: blur(28px) saturate(180%) brightness(.94);
+    --baf-glass-tint: rgba(30, 32, 38, .78);
+    --baf-glass-edge: rgba(255, 255, 255, .14);
+    --baf-glass-rim: inset 0 1px 0 rgba(255, 255, 255, .2);
+    --baf-glass-shadow: 0 20px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
+    --baf-glass-row: rgba(255, 255, 255, .07);
+    --baf-glass-row-hover: rgba(255, 255, 255, .14);
+    --baf-glass-glow: rgba(255, 255, 255, .1);
+    --baf-glass-muted: #c4cad2;
+    --baf-glass-brand-text: #5fd2fa;
+    --baf-glass-ok: #7adca9;
+    --baf-glass-danger: #ffb3b3;
   }
 }
 
@@ -73,4 +115,60 @@ html[dark],
   --baf-danger: #ff8a8a;
   --baf-shadow: none;
   --baf-shadow-pop: 0 6px 24px rgba(0, 0, 0, .4);
+
+  --baf-glass-filter: blur(28px) saturate(180%) brightness(.94);
+  --baf-glass-tint: rgba(30, 32, 38, .78);
+  --baf-glass-edge: rgba(255, 255, 255, .14);
+  --baf-glass-rim: inset 0 1px 0 rgba(255, 255, 255, .2);
+  --baf-glass-shadow: 0 20px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
+  --baf-glass-row: rgba(255, 255, 255, .07);
+  --baf-glass-row-hover: rgba(255, 255, 255, .14);
+  --baf-glass-glow: rgba(255, 255, 255, .1);
+  --baf-glass-muted: #c4cad2;
+  --baf-glass-brand-text: #5fd2fa;
+  --baf-glass-ok: #7adca9;
+  --baf-glass-danger: #ffb3b3;
+}
+
+
+/* 弹簧缓动：阻尼比 0.78、响应 0.42 秒，过冲约 2%。不支持 linear() 的浏览器沿用上面的减速曲线。 */
+@supports (transition-timing-function: linear(0, 1)) {
+  :root {
+    --baf-spring: linear(0, 2.5% 0.0238, 5% 0.0842, 7.5% 0.1675, 10% 0.2628, 13% 0.3822, 16% 0.4981, 19% 0.6045, 22% 0.6981, 26% 0.801, 30% 0.8792, 35% 0.9466, 40% 0.9873, 46% 1.0116, 52% 1.0195, 58% 1.0189, 65% 1.014, 72% 1.0086, 80% 1.004, 88% 1.0013, 94% 1.0003, 1);
+  }
+}
+
+/* 浏览器不支持 backdrop-filter，或系统开了「减少透明度」：退回接近实色，文字照常可读 */
+@supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+  :root { --baf-glass-tint: rgba(255, 255, 255, .96); }
+  html[dark], .bili-dark, .dark { --baf-glass-tint: rgba(35, 38, 43, .96); }
+}
+@media (prefers-color-scheme: dark) {
+  @supports not ((backdrop-filter: blur(1px)) or (-webkit-backdrop-filter: blur(1px))) {
+    :root[data-baf-page] { --baf-glass-tint: rgba(35, 38, 43, .96); }
+  }
+}
+@media (prefers-reduced-transparency: reduce) {
+  :root { --baf-glass-tint: rgba(255, 255, 255, .96); }
+  html[dark], .bili-dark, .dark { --baf-glass-tint: rgba(35, 38, 43, .96); }
+}
+@media (prefers-reduced-transparency: reduce) and (prefers-color-scheme: dark) {
+  :root[data-baf-page] { --baf-glass-tint: rgba(35, 38, 43, .96); }
+}
+
+
+/* 玻璃表面：把文字色换成玻璃那档，底下压着纯黑或纯白也 ≥ 4.5:1。
+   新增玻璃表面时把选择器加进来，test/glass.test.js 会核。 */
+.baf-panel,
+.baf-ai-menu,
+.baf-wn-overlay,
+.baf-wn-dialog,
+.side,
+.topbar,
+.sheet {
+  --baf-muted: var(--baf-glass-muted);
+  --baf-faint: var(--baf-glass-muted);
+  --baf-brand-text: var(--baf-glass-brand-text);
+  --baf-ok: var(--baf-glass-ok);
+  --baf-danger: var(--baf-glass-danger);
 }
