@@ -1,6 +1,6 @@
 {
   "name": "shunshou",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "private": true,
   "type": "module",
   "description": "顺手收了：B 站视频页的 AI 收藏建议扩展",
