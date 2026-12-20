@@ -36,8 +36,7 @@
     close();
   }
 
-  // 朝下展开；只有按钮贴近视口底部时才朝上。方向在打开时定死，之后内容变高不会换边。
-  // 朝下展开；只有按钮贴近视口底部时才朝上。方向在打开时定死，之后内容变高不会换边。
+  // 朝下展开；按钮下方放不下整块面板时朝上。方向在打开时定死，之后内容变高不会换边。
   function position(el, anchor) {
     const rect = anchor.getBoundingClientRect();
     const left = Math.max(8, Math.min(rect.left + window.scrollX, window.innerWidth - 332));
@@ -61,7 +60,8 @@
     el.tabIndex = -1;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', '顺手收了');
-    el.dataset.side = window.innerHeight - anchor.getBoundingClientRect().bottom > 80 ? 'down' : 'up';
+    // 候选列表出现后面板约 350px 高；按这个高度留位，下半截才不会掉出视口要滚动页面
+    el.dataset.side = window.innerHeight - anchor.getBoundingClientRect().bottom > 360 ? 'down' : 'up';
     el.innerHTML = `
       <div class="baf-panel-head">
         <span>顺手收了</span>

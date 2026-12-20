@@ -47,10 +47,10 @@
     background: var(--brand); color: var(--brand-ink);
   }
   .link {
-    border: 0; background: transparent; color: var(--muted);
-    font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: var(--baf-r-sm);
+    border: 0; background: transparent; color: var(--muted); text-decoration: none;
     font: inherit; font-size: 13px; cursor: pointer; padding: 4px 6px; border-radius: var(--baf-r-sm);
     transition: background .15s, color .15s, transform .2s var(--baf-spring);
+  }
   .link:hover { background: var(--brand-soft); color: var(--brand); }
 
   .link:active { transform: scale(.95); }
@@ -120,8 +120,8 @@
     border: 1px solid var(--line); border-radius: var(--baf-r-sm);
     background: var(--bg); color: var(--text);
     font: inherit; font-size: 13px; cursor: pointer;
-    font: inherit; font-size: 13px; cursor: pointer;
     transition: border-color .15s, color .15s, filter .15s, transform .2s var(--baf-spring);
+  }
   .mini:hover { border-color: var(--brand); color: var(--brand); }
   .mini.primary {
     background: var(--brand); border-color: var(--brand);
@@ -133,6 +133,9 @@
   .status.ok { color: var(--ok); }
   .warn { color: var(--baf-faint); font-size: 13px; }
   .warn.hidden { display: none; }
+  @media (prefers-reduced-motion: reduce) {
+    * { transition: none !important; animation: none !important; }
+  }
 </style>
 </head>
 <body>

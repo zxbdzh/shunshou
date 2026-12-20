@@ -110,3 +110,13 @@ test('样式文件里没有掉到花括号外的声明', () => {
     }
   }
 });
+
+// 少一个右花括号时，浏览器会把后面所有规则当成一条坏声明吞掉，而花括号外的分号检查发现不了，只能靠配平
+test('样式文件的花括号成对', () => {
+  for (const file of FILES) {
+    const raw = read(file);
+    const css = strip(raw.match(/<style>([\s\S]*)<\/style>/)?.[1] ?? raw);
+    const depth = [...css].reduce((d, c) => d + (c === '{' ? 1 : c === '}' ? -1 : 0), 0);
+    assert.equal(depth, 0, `${file} 有 ${Math.abs(depth)} 个没配对的花括号`);
+  }
+});
