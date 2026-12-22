@@ -1,76 +1,45 @@
-/* 视频页浮层：入口菜单和 AI 建议面板。
-   颜色、圆角、字体都取自 src/lib/tokens.css；深色由 tokens.css 跟随 B 站页面的深色标记切换，
-   这里不再写死颜色。 */
-
-/* hover 收藏按钮时出现的二级菜单：玻璃材质，从按钮下沿长出 */
-.baf-ai-menu {
-  position: absolute;
-  z-index: 99998;
-  min-width: 132px;
-  padding: 4px;
-  background: var(--baf-glass-tint);
-  -webkit-backdrop-filter: var(--baf-glass-filter);
-  backdrop-filter: var(--baf-glass-filter);
-  border: 1px solid var(--baf-glass-edge);
-  border-radius: var(--baf-r-lg);
-  box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
-  opacity: 0;
-  visibility: hidden;
-  transform: translateY(-4px) scale(.96);
-  transform-origin: 50% 0;
-  /* visibility 是离散属性，显示时必须立即生效，只在收起时延后到淡出结束 */
-  transition:
-    opacity var(--baf-dur-fast) var(--baf-ease),
-    transform var(--baf-dur) var(--baf-spring),
-    visibility 0s linear var(--baf-dur-fast);
-}
-
-.baf-ai-menu[data-open] {
-  opacity: 1;
-  visibility: visible;
-  transform: none;
-  transition:
-    opacity var(--baf-dur-fast) var(--baf-ease),
-    transform var(--baf-dur) var(--baf-spring),
-    visibility 0s;
-}
-
-.baf-ai-menu-item {
+/* 普通模式跟在原收藏控件之后，全屏时随播放器控制栏一起出现。 */
+.baf-entry {
   box-sizing: border-box;
-  display: flex;
+  display: inline-flex;
   align-items: center;
-  gap: 8px;
-  width: 100%;
-  padding: 9px 12px;
-  border: 0;
-  border-radius: var(--baf-r-sm);
-  background: transparent;
-  color: var(--baf-text);
-  font: 13px/1.4 var(--baf-font);
-  text-align: left;
-  cursor: pointer;
-  transition: background .12s ease, transform .2s var(--baf-spring);
-}
-
-.baf-ai-menu-item svg {
+  justify-content: center;
   flex: none;
-  color: var(--baf-brand);
-}
-
-.baf-ai-menu-item:hover {
-  background: var(--baf-glass-row-hover);
-}
-
-.baf-ai-menu-item:active {
+  gap: 3px;
+  margin: 0 12px 0 4px;
+  padding: 4px 8px;
+  min-height: 30px;
+  border: 1px solid transparent;
+  border-radius: var(--baf-r-sm);
   background: var(--baf-brand-soft);
-  transform: scale(.97);
+  color: var(--baf-brand-text);
+  font: 600 14px/20px var(--baf-font);
+  white-space: nowrap;
+  cursor: pointer;
 }
 
-/* 建议浮层：玻璃材质，从工具栏按钮的位置长出来 */
+.baf-entry:hover,
+.baf-entry[aria-expanded="true"] {
+  border-color: var(--baf-brand);
+}
+.baf-entry svg { fill: currentColor; }
+.baf-entry[data-player] {
+  align-self: center;
+  color: #fff;
+  background: rgba(0, 0, 0, .48);
+  margin: 0 6px;
+}
+
+/* 位置按按钮和可见窗口计算，避免播放器或网页全屏裁掉弹窗。 */
 .baf-panel {
-  position: absolute;
-  z-index: 99999;
-  width: 320px;
+  position: fixed;
+  box-sizing: border-box;
+  z-index: 2147483647;
+  width: min(340px, calc(100vw - 16px));
+  text-align: left;
+  overflow-wrap: anywhere;
+  pointer-events: auto;
+  cursor: auto;
   /* 窗口很矮时面板也不会超出视口，内容改为面板内滚动 */
   max-height: calc(100vh - 16px);
   display: flex;
@@ -100,20 +69,7 @@
   }
 }
 
-/* 关闭：快速缩回，不等弹簧。关闭时移除会在 160ms 后执行 */
-.baf-panel.is-leaving {
-  pointer-events: none;
-  animation: baf-leave var(--baf-dur-fast) var(--baf-ease) forwards;
-}
-
-@keyframes baf-leave {
-  to {
-    opacity: 0;
-    transform: scale(.94);
-  }
-}
-
-/* 指针高光：指针移到哪，玻璃表面就在哪亮一块 */
+/* 保持与弹窗一致的指针高光。 */
 .baf-panel::before {
   content: '';
   position: absolute;
@@ -134,8 +90,10 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  padding: 6px 8px 2px 12px;
-  color: var(--baf-muted);
+  gap: 6px;
+  padding: 10px 10px 0 14px;
+  color: var(--baf-text);
+  font-size: 14px;
 }
 
 .baf-panel-close {
@@ -196,119 +154,67 @@
   flex: 1;
 }
 
-.baf-panel-loading,
-.baf-panel-note,
-.baf-panel-hint {
-  color: var(--baf-muted);
-}
-
-.baf-panel-hint {
-  margin: 0;
-}
-
-.baf-panel-error,
-.baf-done.is-error {
-  color: var(--baf-danger);
-}
-
-.baf-panel-target {
-  font-size: 15px;
-  font-weight: 600;
-}
-
-.baf-panel-reason {
-  margin-top: 4px;
-  color: var(--baf-muted);
-}
-
-/* 过程面板：顶部细进度条 + 步骤清单 */
-.baf-progress {
-  flex: none;
-  height: 2px;
-  margin: 4px 12px 0;
-  border-radius: 2px;
-  background: var(--baf-line);
-  overflow: hidden;
-}
-
-.baf-progress i {
-  display: block;
-  height: 100%;
-  background: var(--baf-brand);
-  /* 只动 transform，不动 width */
-  transform: scaleX(0);
-  transform-origin: left;
-  transition: transform .35s var(--baf-ease);
-}
-
-.baf-steps {
-  flex: none;
-  list-style: none;
-  margin: 8px 12px 0;
-  padding: 0;
-  color: var(--baf-muted);
-}
-
-.baf-steps li {
-  position: relative;
-  padding: 3px 0 3px 18px;
-  line-height: 1.5;
-}
-
-/* 空心圆 → 当前步实心脉冲 → 完成后打勾 → 失败打叉，四种状态一眼能分清 */
-.baf-steps li::before {
+.baf-panel-note { color: var(--baf-muted); }
+.baf-panel-error { color: var(--baf-danger); }
+.baf-panel [hidden] { display: none !important; }
+.baf-panel .baf-panel-close { flex: none; }
+.baf-panel .baf-panel-foot { flex-wrap: wrap; }
+.baf-panel-foot .baf-btn { white-space: nowrap; }
+.baf-loading::before {
   content: '';
-  position: absolute;
-  left: 3px;
-  top: 8px;
+  display: inline-block;
   width: 8px;
   height: 8px;
-  border: 1.5px solid var(--baf-faint);
+  margin: 0 8px 1px 2px;
   border-radius: 50%;
-}
-
-.baf-steps li.active {
-  color: var(--baf-text);
-  font-weight: 600;
-}
-
-.baf-steps li.active::before {
-  border-color: var(--baf-brand);
   background: var(--baf-brand);
   animation: baf-pulse 1.1s ease-in-out infinite;
 }
+@keyframes baf-pulse { 50% { opacity: .4; } }
 
-.baf-steps li.done::before,
-.baf-steps li.failed::before {
+.baf-details summary {
+  display: list-item;
+  color: var(--baf-muted);
+  cursor: pointer;
+  padding: 2px 0;
+}
+.baf-details[open] summary { margin-bottom: 4px; }
+.baf-panel .baf-input {
+  display: block;
+  box-sizing: border-box;
+  width: 100%;
+  height: 36px;
+  border: 1px solid var(--baf-line);
+  border-radius: var(--baf-r-sm);
+  background: var(--baf-surface);
+  color: var(--baf-text);
+  font: inherit;
+  padding: 0 10px;
+}
+.baf-panel-note + .baf-input { margin-top: 8px; }
+.baf-folders { max-height: 36vh; overflow-y: auto; overscroll-behavior: contain; }
+.baf-folders:not(:empty) { margin: 8px 0; }
+.baf-folder {
+  display: flex;
+  width: 100%;
+  padding: 8px 10px;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
   border: 0;
-  background: none;
-  font-size: 13px;
-  font-weight: 400;
-  line-height: 10px;
-  text-align: center;
+  border-radius: var(--baf-r-sm);
+  background: transparent;
+  color: var(--baf-text);
+  text-align: left;
+  font: inherit;
+  cursor: pointer;
+  overflow-wrap: anywhere;
 }
+.baf-folder:hover { background: var(--baf-glass-row-hover); }
+.baf-panel button:disabled { cursor: default; color: var(--baf-muted); }
+.baf-panel button { font-family: var(--baf-font); }
 
-.baf-steps li.done::before {
-  content: '✓';
-  color: var(--baf-brand-text);
-}
-
-.baf-steps li.failed {
-  color: var(--baf-danger);
-}
-
-.baf-steps li.failed::before {
-  content: '×';
-  color: var(--baf-danger);
-  font-size: 15px;
-}
-
-@keyframes baf-pulse {
-  0%, 100% { box-shadow: 0 0 0 0 rgba(0, 174, 236, .45); }
-  50% { box-shadow: 0 0 0 3px rgba(0, 174, 236, 0); }
-}
-
-/* 候选：一行一个收藏夹，点哪行就收藏到哪 */
+/* 点击推荐可收藏，原来已收藏的只做标记。 */
 .baf-cand {
   box-sizing: border-box;
   display: block;
@@ -358,11 +264,6 @@ button.baf-cand:active {
   font-weight: 600;
 }
 
-.baf-cand-count {
-  font-weight: 400;
-  color: var(--baf-muted);
-}
-
 .baf-cand-badge {
   flex: none;
   padding: 0 6px;
@@ -372,31 +273,6 @@ button.baf-cand:active {
   font-weight: 600;
   line-height: 20px;
 }
-
-.baf-cand-pct {
-  flex: none;
-  color: var(--baf-brand-text);
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-
-/* 把握条：只画比例，数字仍在右上角 */
-.baf-meter {
-  display: block;
-  height: 4px;
-  margin: 6px 0;
-  border-radius: 2px;
-  background: var(--baf-line);
-  overflow: hidden;
-}
-
-.baf-meter i {
-  display: block;
-  height: 100%;
-  border-radius: 2px;
-  background: var(--baf-brand);
-}
-
 /* 理由最多两行，太长不把面板撑高 */
 .baf-cand-reason {
   display: -webkit-box;
@@ -468,23 +344,18 @@ button.baf-cand:active {
 }
 
 .baf-panel :focus-visible,
-.baf-ai-menu :focus-visible {
+.baf-entry:focus-visible {
   outline: 2px solid var(--baf-brand-text);
   outline-offset: 2px;
 }
 
 /* 系统开了「减少动态效果」：状态照常切换，只是不再移动和循环 */
 @media (prefers-reduced-motion: reduce) {
-  .baf-ai-menu,
-  .baf-ai-menu[data-open],
-  .baf-ai-menu-item,
   .baf-panel,
-  .baf-panel.is-leaving,
   .baf-panel::before,
   .baf-panel-body > *,
   .baf-panel-close,
-  .baf-progress i,
-  .baf-steps li.active::before,
+  .baf-loading::before,
   button.baf-cand,
   .baf-btn {
     animation: none;

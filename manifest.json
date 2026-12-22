@@ -37,6 +37,9 @@
         "src/lib/websearch.js",
         "src/lib/decision.js",
         "src/lib/history.js",
+        "src/lib/transfer.js",
+        "src/lib/video-save.js",
+        "src/content/video-flow.js",
         "src/content/player.js",
         "src/content/panel.js",
         "src/content/content.js"

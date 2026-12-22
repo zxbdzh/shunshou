@@ -160,7 +160,6 @@ html[dark],
 /* 玻璃表面：把文字色换成玻璃那档，底下压着纯黑或纯白也 ≥ 4.5:1。
    新增玻璃表面时把选择器加进来，test/glass.test.js 会核。 */
 .baf-panel,
-.baf-ai-menu,
 .baf-wn-overlay,
 .baf-wn-dialog,
 .side,
