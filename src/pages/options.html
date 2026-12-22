@@ -24,18 +24,14 @@
     <nav id="nav" aria-label="设置分区">
       <button type="button" data-target="sec-model" class="active">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
-        模型接入
+        AI 服务
       </button>
-      <button type="button" data-target="sec-fav">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>
-        收藏行为
-      </button>
-      <button type="button" data-target="sec-web">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><circle cx="12" cy="12" r="8.5"/><path d="M3.5 12h17M12 3.5c2.2 2.3 3.4 5.3 3.4 8.5s-1.2 6.2-3.4 8.5c-2.2-2.3-3.4-5.3-3.4-8.5S9.8 5.8 12 3.5z"/></svg>
-        联网搜索
+      <button type="button" data-target="sec-adv">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+        进阶设置
       </button>
       <button type="button" data-target="sec-pref">
-        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>
         偏好记录
       </button>
       <button type="button" data-target="sec-news">
@@ -55,18 +51,43 @@
       <h1>设置</h1>
       <div class="topbar-actions">
         <span id="status" class="status" role="status" aria-live="polite"></span>
-        <button id="save" type="button" class="btn primary">保存</button>
       </div>
     </div>
 
-    <!-- 模型接入 -->
+    <!-- 首装示例：还没配好 AI 服务时才出现，纯本地演示，可跳过、可重放 -->
+    <section class="demo" id="demo" hidden aria-labelledby="demoHead">
+      <div class="demo-head">
+        <h2 id="demoHead">先看个示例</h2>
+        <p>下面用一条示例视频演示「AI 收藏」怎么选收藏夹。全程不联网、不调用 AI，也不会改动你的真实收藏夹。</p>
+      </div>
+      <div class="card">
+        <div id="demoBody"></div>
+      </div>
+    </section>
+
+    <!-- AI 服务 -->
     <section class="sec" id="sec-model">
       <div class="sec-head">
-        <h2>模型接入</h2>
-        <p>用哪个模型来判断该收藏到哪。密钥只存在本机浏览器，不会上传到别的地方。</p>
+        <h2>AI 服务</h2>
+        <p>选一家服务，填好密钥就能用。密钥只存在本机浏览器，不会上传到别的地方。</p>
       </div>
 
       <div class="card">
+        <div class="field">
+          <label for="provider">用哪家的服务</label>
+          <select id="provider">
+            <option value="deepseek">DeepSeek</option>
+            <option value="openai">OpenAI</option>
+            <option value="claude">Claude</option>
+            <option value="gemini">Gemini</option>
+            <option value="custom">自定义</option>
+          </select>
+          <p class="hint" id="providerHint"></p>
+          <p class="hint" id="providerKeyLink" hidden>
+            <a id="providerKeyUrl" href="#" target="_blank" rel="noreferrer noopener">去官网申请密钥 ↗</a>
+          </p>
+        </div>
+
         <div class="field">
           <label for="protocol">接口协议</label>
           <select id="protocol">
@@ -75,7 +96,7 @@
             <option value="anthropic">Anthropic Messages</option>
             <option value="gemini">Google Gemini</option>
           </select>
-          <p class="hint">按服务商给的文档选，协议不对会返回 400。</p>
+          <p class="hint">按服务商给的文档选，协议不对会返回 400。选常见服务时会自动填好。</p>
         </div>
 
         <div class="field">
@@ -90,123 +111,137 @@
             <input id="apiKey" type="password" placeholder="只保存在本机" spellcheck="false" autocomplete="off">
             <button type="button" class="reveal" data-target="apiKey" aria-label="显示密钥">显示</button>
           </div>
+          <p class="hint">换服务时这一栏会清空，避免把旧密钥发到新的服务那里。调用一般按量收费。</p>
         </div>
 
         <div class="field">
           <label for="model">模型名</label>
-          <input id="model" type="text" placeholder="例如 gpt-4.1-mini" spellcheck="false" autocomplete="off">
+          <div class="input-group model-group">
+            <input id="model" type="text" list="modelList" placeholder="例如 gpt-4.1-mini" spellcheck="false" autocomplete="off">
+            <datalist id="modelList"></datalist>
+            <button type="button" id="loadModels" class="reveal wide">加载列表</button>
+          </div>
+          <p class="hint">可以手填，也可以点「加载列表」从这个服务读取可用的模型名。</p>
         </div>
 
-        <div style="display:flex;align-items:center;gap:12px">
-          <button id="test" type="button" class="btn">测试连接</button>
-          <span id="testResult" class="status"></span>
+        <div class="btn-row">
+          <button id="testSave" type="button" class="btn primary">测试并保存</button>
+          <button id="saveOnly" type="button" class="btn">只保存，不测试</button>
+          <span id="testResult" class="status" role="status" aria-live="polite"></span>
         </div>
+        <p class="hint">「测试并保存」会先连一次服务，连通了才写入；连不通就保留原来的配置。「只保存」不测试，填错了要下次用时才看得出来。</p>
       </div>
     </section>
 
-    <!-- 收藏行为 -->
-    <section class="sec" id="sec-fav">
+    <!-- 进阶设置 -->
+    <section class="sec" id="sec-adv">
       <div class="sec-head">
-        <h2>收藏行为</h2>
-        <p>AI 判断完怎么处理，以及要不要多看一些页面信息。</p>
+        <h2>进阶设置</h2>
+        <p>默认不用改。想让 AI 判断得更准，或者少看一些信息，再来这里调。</p>
       </div>
 
-      <div class="card">
-        <div class="field">
-          <label for="threshold">直接收藏的把握门槛 <output id="thresholdOut">80%</output></label>
-          <input id="threshold" type="range" min="0" max="1" step="0.05" value="0.8">
-          <p class="hint">把握达到这个值才可能跳过确认直接收藏。调高更保守。</p>
-        </div>
-      </div>
-
-      <div class="card">
-        <label class="switch-row">
-          <span>
-            <strong>达到门槛时直接收藏</strong>
-            <small>不再弹窗确认，直接收藏到建议的收藏夹，记录里可以撤销。</small>
-          </span>
-          <input id="autoFavorite" type="checkbox" class="switch">
-        </label>
-
-        <label class="switch-row">
-          <span>
-            <strong>参考评论区</strong>
-            <small>多抓一次评论，能帮模型判断视频题材，也会多花一点时间。</small>
-          </span>
-          <input id="captureComments" type="checkbox" class="switch">
-        </label>
-
-        <label class="switch-row">
-          <span>
-            <strong>允许新建收藏夹</strong>
-            <small>现有收藏夹都不合适时，让模型建议一个新名字，创建前仍要你确认。</small>
-          </span>
-          <input id="allowNewFolder" type="checkbox" class="switch">
-        </label>
-
-        <label class="switch-row" for="nativeFavorite">
-          <span>
-            <strong>三连后顺手分类</strong>
-            <small>长按点赞三连把视频收进夹子后，顺手判断它该放哪；别的收藏夹更合适就提示一句，点一下改过去。首次打开插件时会问你要不要。</small>
-          </span>
-          <input id="nativeFavorite" type="checkbox" class="switch">
-        </label>
-      </div>
-    </section>
-
-    <!-- 联网搜索 -->
-    <section class="sec" id="sec-web">
-      <div class="sec-head">
-        <h2>联网搜索</h2>
-        <p>标题和标签看不出题材时，用网页信息补充判断。批量扫描不会联网。</p>
-      </div>
-
-      <div class="card">
-        <div class="field">
-          <div class="choices" role="radiogroup" aria-label="联网方式">
-            <label class="choice">
-              <input type="radio" name="webProvider" value="off">
-              <span><strong>不联网</strong><small>只用标题、标签和简介，最快也最省。</small></span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="webProvider" value="native">
-              <span><strong>用模型自带的联网</strong><small>由服务商完成检索，不需要额外密钥。模型不支持时会自动退回不联网。</small></span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="webProvider" value="tavily">
-              <span><strong>Tavily 搜索</strong><small>先搜关键词，把结果拼进提示词再让模型判断。</small></span>
-            </label>
-            <label class="choice">
-              <input type="radio" name="webProvider" value="anysearch">
-              <span><strong>AnySearch 搜索</strong><small>同上，换成 AnySearch 的结果。</small></span>
-            </label>
+      <details class="card adv" id="advFav">
+        <summary>收藏时怎么问、怎么存</summary>
+        <div class="adv-body">
+          <div class="field">
+            <label for="threshold">直接收藏的把握门槛 <output id="thresholdOut">80%</output></label>
+            <input id="threshold" type="range" min="0" max="1" step="0.05" value="0.8">
+            <p class="hint">AI 的把握达到这个值，才可能跳过确认直接收藏。调高更保守。</p>
           </div>
-        </div>
 
-        <div class="field" id="tavilyField" hidden>
-          <label for="webTavilyKey">Tavily API Key</label>
-          <div class="input-group">
-            <input id="webTavilyKey" type="password" placeholder="tvly-…" spellcheck="false" autocomplete="off">
-            <button type="button" class="reveal" data-target="webTavilyKey" aria-label="显示密钥">显示</button>
+          <label class="switch-row">
+            <span>
+              <strong>自动收藏</strong>
+              <small>把握够高时不再问你，直接收藏到 AI 建议的收藏夹；记录里可以撤销。拿不准时仍然由你选。</small>
+            </span>
+            <input id="autoFavorite" type="checkbox" class="switch">
+          </label>
+
+          <label class="switch-row">
+            <span>
+              <strong>全屏选收藏夹时暂停视频</strong>
+              <small>全屏看视频时需要你选收藏夹，会先把视频暂停，选完再接着播。关掉后视频不停。</small>
+            </span>
+            <input id="pauseOnFullscreenChoice" type="checkbox" class="switch">
+          </label>
+
+          <label class="switch-row">
+            <span>
+              <strong>三连后提醒</strong>
+              <small>你长按点赞三连把视频收进收藏夹后，AI 发现有更合适的收藏夹就提醒一句；要不要改由你决定。</small>
+            </span>
+            <input id="nativeFavorite" type="checkbox" class="switch">
+          </label>
+
+          <label class="switch-row">
+            <span>
+              <strong>允许新建收藏夹</strong>
+              <small>现有收藏夹都不合适时，让 AI 建议一个新名字，创建前仍要你确认。</small>
+            </span>
+            <input id="allowNewFolder" type="checkbox" class="switch">
+          </label>
+        </div>
+      </details>
+
+      <details class="card adv" id="advWeb">
+        <summary>多看一些信息再判断</summary>
+        <div class="adv-body">
+          <p class="hint adv-lead">这里只决定 AI 判断前多看哪些内容。关掉联网搜索，AI 仍然会被调用，只是只凭标题、标签和简介判断。</p>
+
+          <label class="switch-row">
+            <span>
+              <strong>参考评论区</strong>
+              <small>多抓一次评论，能帮 AI 判断视频题材，也会多花一点时间。</small>
+            </span>
+            <input id="captureComments" type="checkbox" class="switch">
+          </label>
+
+          <div class="field">
+            <div class="choices" role="radiogroup" aria-label="联网方式">
+              <label class="choice">
+                <input type="radio" name="webProvider" value="off">
+                <span><strong>不联网</strong><small>只用标题、标签和简介，最快也最省。AI 照常调用。</small></span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="webProvider" value="native">
+                <span><strong>用模型自带的联网</strong><small>由服务商完成检索，不需要额外密钥。模型不支持时会自动退回不联网。</small></span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="webProvider" value="tavily">
+                <span><strong>Tavily 搜索</strong><small>先搜关键词，把结果拼进提示词再让 AI 判断。</small></span>
+              </label>
+              <label class="choice">
+                <input type="radio" name="webProvider" value="anysearch">
+                <span><strong>AnySearch 搜索</strong><small>同上，换成 AnySearch 的结果。</small></span>
+              </label>
+            </div>
           </div>
-        </div>
 
-        <div class="field" id="anysearchField" hidden>
-          <label for="webAnysearchKey">AnySearch API Key</label>
-          <div class="input-group">
-            <input id="webAnysearchKey" type="password" placeholder="AnySearch 的密钥" spellcheck="false" autocomplete="off">
-            <button type="button" class="reveal" data-target="webAnysearchKey" aria-label="显示密钥">显示</button>
+          <div class="field" id="tavilyField" hidden>
+            <label for="webTavilyKey">Tavily API Key</label>
+            <div class="input-group">
+              <input id="webTavilyKey" type="password" placeholder="tvly-…" spellcheck="false" autocomplete="off">
+              <button type="button" class="reveal" data-target="webTavilyKey" aria-label="显示密钥">显示</button>
+            </div>
           </div>
-        </div>
 
-        <div class="field">
-          <label for="searchSkip">跳过搜索的把握门槛 <output id="searchSkipOut">85%</output></label>
-          <input id="searchSkip" type="range" min="0" max="1" step="0.05" value="0.85">
-          <p class="hint">模型第一次判断的把握达到这个值就不再联网，省一次调用。</p>
-        </div>
+          <div class="field" id="anysearchField" hidden>
+            <label for="webAnysearchKey">AnySearch API Key</label>
+            <div class="input-group">
+              <input id="webAnysearchKey" type="password" placeholder="AnySearch 的密钥" spellcheck="false" autocomplete="off">
+              <button type="button" class="reveal" data-target="webAnysearchKey" aria-label="显示密钥">显示</button>
+            </div>
+          </div>
 
-        <p class="hint">联网时只会用视频标题、UP 名、标签和简介拼查询词，不带任何账号信息。</p>
-      </div>
+          <div class="field">
+            <label for="searchSkip">跳过搜索的把握门槛 <output id="searchSkipOut">85%</output></label>
+            <input id="searchSkip" type="range" min="0" max="1" step="0.05" value="0.85">
+            <p class="hint">AI 第一次判断的把握达到这个值就不再联网，省一次调用。</p>
+          </div>
+
+          <p class="hint">联网时只会用视频标题、UP 名、标签和简介拼查询词，不带任何账号信息。</p>
+        </div>
+      </details>
     </section>
 
     <!-- 偏好记录 -->
@@ -249,6 +284,8 @@
 <script src="../lib/changelog.js"></script>
 <script src="../content/whatsnew-dialog.js"></script>
 <script src="nav.js"></script>
+<script src="ai-services.js"></script>
+<script src="demo.js"></script>
 <script src="options.js"></script>
 </body>
 </html>

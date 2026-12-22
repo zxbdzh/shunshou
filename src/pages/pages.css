@@ -378,6 +378,60 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--baf-brand-text); o
   * { transition: none !important; animation: none !important; }
 }
 
+/* ---------- 设置页新增 ---------- */
+
+/* 首装示例：顶部一块，不属于任何分区，样式只挂在 .demo 下 */
+.demo { padding-top: 8px; margin-bottom: 28px; }
+.demo[hidden] { display: none; }
+.demo-head h2 { font-size: 17px; margin: 0 0 4px; letter-spacing: -.01em; }
+.demo-head p { margin: 0 0 12px; color: var(--baf-muted); font-size: 13px; }
+.demo-video { display: flex; flex-direction: column; gap: 2px; padding-bottom: 12px; border-bottom: 1px solid var(--baf-line); }
+.demo-video-title { font-weight: 600; }
+.demo-video-meta { color: var(--baf-muted); font-size: 13px; }
+.demo-step { margin: 12px 0 10px; font-size: 13px; }
+.demo-cands { display: grid; gap: 8px; }
+.demo-cand {
+  display: block; width: 100%; text-align: left;
+  padding: 10px 12px;
+  border: 1px solid var(--baf-line); border-radius: var(--baf-r-sm);
+  background: var(--baf-surface); color: var(--baf-text);
+  font: inherit; font-size: 13px; cursor: pointer;
+  transition: border-color .15s, background .15s;
+}
+.demo-cand:hover { border-color: var(--baf-brand); background: var(--baf-brand-soft); }
+.demo-cand.best { border-color: var(--baf-brand); }
+.demo-cand-top { display: flex; align-items: center; gap: 8px; }
+.demo-cand-title { font-weight: 600; }
+.demo-cand-pct { margin-left: auto; color: var(--baf-brand-text); font-weight: 600; }
+.demo-badge {
+  font-size: 12px; padding: 0 6px; border-radius: var(--baf-r-sm);
+  background: var(--baf-brand-soft); color: var(--baf-brand-text);
+}
+.demo-cand-reason { display: block; margin-top: 2px; color: var(--baf-muted); }
+.demo-done { margin: 12px 0 6px; color: var(--baf-ok); font-weight: 600; }
+.demo-note { margin: 10px 0 0; font-size: 13px; color: var(--baf-muted); }
+.demo-actions { display: flex; gap: 8px; margin-top: 14px; }
+
+/* 进阶设置：折叠卡，默认收起，把不常改的项收在一起 */
+details.adv { padding: 0; }
+details.adv > summary {
+  padding: 14px 20px; cursor: pointer; list-style: none;
+  font-size: 13px; font-weight: 600;
+}
+details.adv > summary::-webkit-details-marker { display: none; }
+details.adv > summary::after { content: '＋'; float: right; color: var(--baf-muted); font-weight: 400; }
+details.adv[open] > summary { border-bottom: 1px solid var(--baf-line); }
+details.adv[open] > summary::after { content: '－'; }
+.adv-body { padding: 16px 20px 20px; }
+.adv-lead { margin: 0 0 12px; }
+
+/* 主次按钮并排，结果文字跟在后面 */
+.btn-row { display: flex; flex-wrap: wrap; align-items: center; gap: 10px; }
+
+/* 模型名旁的「加载列表」比「显示」宽，按钮文字不能被截断 */
+.input-group .reveal.wide { width: auto; padding: 0 10px; }
+.model-group input { padding-right: 86px; }
+
 @keyframes baf-rise {
   from {
     opacity: 0;
