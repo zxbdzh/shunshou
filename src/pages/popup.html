@@ -7,8 +7,7 @@
 <style>
   /* 工具栏弹窗：只放最常改的三项，完整设置跳独立页。
      颜色和字体取自 tokens.css；这里只把局部名字指过去，省得逐条改名。 */
-  /* 内容是一块玻璃卡片，浮在弹窗自己的柔和背景上。
-     局部名字声明在这块卡片上而不是 :root，这样才拿得到 tokens.css 给玻璃表面换的文字色。 */
+  /* 浏览器掌管原生窗口边角；外底保持中性，避免渐变和外阴影描出矩形。 */
   .sheet {
     --bg: var(--baf-glass-row);
     --panel: var(--baf-glass-row);
@@ -23,15 +22,16 @@
     background: var(--baf-glass-tint);
     -webkit-backdrop-filter: var(--baf-glass-filter);
     backdrop-filter: var(--baf-glass-filter);
-    border: 1px solid var(--baf-glass-edge);
+    border: 1px solid var(--baf-line);
     border-radius: var(--baf-r-glass);
-    box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
+    box-shadow: var(--baf-glass-rim);
+    overflow: hidden;
   }
   * { box-sizing: border-box; }
   body {
-    width: 312px; min-height: 100vh; margin: 0;   /* 铺满弹窗高度，背景渐变才不会被截断或重复 */
+    width: 312px; max-width: 100%; margin: 0;
     padding: 8px;
-    background: var(--baf-ambient);
+    background: var(--baf-ground);
     color: var(--baf-text);
     font: 13px/1.55 var(--baf-font);
   }
@@ -191,7 +191,7 @@
   </div>
 
   <div class="foot">
-    <a class="link" href="manage.html" target="_blank" style="padding-left:0">管理记录 →</a>
+    <a class="link" href="manage.html" target="_blank" style="padding-left:0">整理收藏夹 →</a>
     <span id="status" class="status" role="status" aria-live="polite"></span>
   </div>
   </main>
