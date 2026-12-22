@@ -47,14 +47,17 @@ test('分类失败的行记录错误且不勾选', async () => {
   assert.equal(rows[0].suggestion, null);
 });
 
-test('建议留在原收藏夹的行不勾选', async () => {
+test('模型建议留在原夹只是待判断，不写成用户选择', async () => {
   const batch = loadBatch();
   const rows = await batch.buildReport([{ id: 1, title: 'A' }], async () => suggest(5), {
     folderId: 5,
     intervalMs: 0
   });
   assert.equal(rows[0].selected, false);
-  assert.equal(rows[0].error, '已经在这个收藏夹');
+  assert.equal(rows[0].kept, undefined);
+  assert.equal(rows[0].target, null);
+  assert.equal(rows[0].error, '');
+  assert.equal(rows[0].suggestion.folderId, 5);
 });
 
 test('独立门槛只预选达标的去向，不把请求失败送去归组', async () => {
@@ -83,6 +86,17 @@ test('shouldStop 为真时提前结束', async () => {
   );
   assert.equal(called, 1);
   assert.equal(rows.length, 1);
+});
+
+test('排入限速队列后立即暂停，不请求模型也不消耗进度', async () => {
+  let stop = false, calls = 0;
+  const pending = loadBatch().buildReport([{ id: 1 }], async () => {
+    calls++;
+    return suggest();
+  }, { shouldStop: () => stop });
+  stop = true;
+  assert.equal((await pending).length, 0);
+  assert.equal(calls, 0);
 });
 
 test('限速器保证相邻任务之间至少等待指定间隔', async () => {

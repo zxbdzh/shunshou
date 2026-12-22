@@ -5,26 +5,46 @@
 
   async function snapshot(readPage, onPage, stopped) {
     const items = new Map();
+    const seen = new Set(); // 同 id 不同类型是两条收藏，按原始类型和 id 核对
+    const pages = [];
+    const identity = item => `${item?.type}:${item?.id}`;
     let total;
+    const unstable = () => new Error('读取时收藏列表发生变化，请重新开始。');
     for (let page = 1; ; page++) {
       if (stopped()) return null;
       const data = await readPage(page);
       if (stopped()) return null;
-      const before = items.size;
       total ??= data.total;
       for (const item of data.items) {
-        if (!Number.isSafeInteger(item.id) || item.id <= 0 || (item.type != null && item.type !== 2)) continue;
+        const raw = identity(item);
+        // 跨页重复会把别的视频挤出本轮，条数却不变，只能重来。
+        if (seen.has(raw)) throw unstable();
+        seen.add(raw);
+        if (!Number.isSafeInteger(item?.id) || item.id <= 0 || (item.type != null && item.type !== 2)) continue;
         items.set(item.id, {
           id: item.id, title: item.title, cover: item.cover, intro: (item.intro || '').slice(0, 300),
           upper: { name: item.upper?.name }
         });
       }
+      pages.push({ ids: data.items.map(identity), count: items.size });
       onPage(items.size, total);
-      if (data.total !== total || (data.hasMore && (!data.items.length || (items.size === before && data.items.some(i => items.has(i.id)))))) {
-        throw new Error('读取时收藏列表发生变化，请重新开始。');
-      }
-      if (!data.hasMore) return [...items.values()];
+      if (data.total !== total || seen.size > total || (!data.items.length && data.hasMore)) throw unstable();
+      if (!data.hasMore) break;
     }
+    // 末页读到的原始条数必须刚好等于列表总数，否则这轮清单有漏项。
+    if (!Number.isSafeInteger(total) || seen.size !== total) throw unstable();
+    // 多页之间重排或增删相抵时条数照样对得上；返回前用同样顺序再读一遍核对原始 type:id。
+    if (pages.length > 1) {
+      for (const [index, { ids, count }] of pages.entries()) {
+        if (stopped()) return null;
+        const data = await readPage(index + 1);
+        if (stopped()) return null;
+        if (data.total !== total || !!data.hasMore !== (index + 1 < pages.length) ||
+            data.items.length !== ids.length || data.items.some((item, i) => identity(item) !== ids[i])) throw unstable();
+        onPage(count, total, true);
+      }
+    }
+    return [...items.values()];
   }
 
   function start(mid, folderId, items, threshold, size) {

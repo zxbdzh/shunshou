@@ -39,16 +39,17 @@
       const item = items[i];
       const row = rowOf(item, options.folderId ?? item.media_id ?? null);
       try {
-        const suggestions = await limit(() => classify(toVideo(item)));
+        // 限速等待中点了暂停，不再多发一次模型请求。
+        const suggestions = await limit(() => shouldStop() ? null : classify(toVideo(item)));
+        if (suggestions === null) break;
         row.candidates = suggestions;
         const top = suggestions[0];
         if (!top) {
           row.unmatched = true;
           row.error = '没有合适的收藏夹';
         } else if (options.folderId != null && String(top.folderId) === String(options.folderId)) {
-          // 建议留在原夹时不用移动，避免 add/del 同一个收藏夹
-          row.kept = true;
-          row.error = '已经在这个收藏夹';
+          // 建议留在原夹也只是建议：是否保留由用户在复审里决定，未决定前不写目标、不算完成。
+          row.suggestion = top;
         } else {
           row.suggestion = top;
           row.target = { folderId: top.folderId, folderTitle: top.folderTitle };
