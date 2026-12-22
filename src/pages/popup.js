@@ -1,9 +1,7 @@
-// 工具栏弹窗：只做三件常改的事，改动即存；完整设置跳 options.html。
+// 工具栏弹窗：先讲清视频页怎么用，再放两个常改的开关；改动即存，完整设置跳 options.html。
 (function () {
   const $ = id => document.getElementById(id);
   const statusEl = $('status');
-
-  let saving = false;
 
   function setStatus(text, kind = '') {
     statusEl.textContent = text;
@@ -16,56 +14,60 @@
   }
 
   async function patch(changes) {
-    saving = true;
     try {
       await BAF.storage.saveSettings(changes);
       setStatus('已保存', 'ok');
     } catch (error) {
-      setStatus('保存失败', '');
-      throw error;
-    } finally {
-      saving = false;
+      // 保存失败时把开关拨回真实设置，免得界面显示成已生效
+      await load();
+      setStatus(`保存失败：${error.message}`, 'err');
     }
   }
 
-  function openSettings() {
+  function openSettings(hash) {
     // openOptionsPage 走 manifest 里的 options_page，不需要额外权限
-    if (chrome.runtime.openOptionsPage) {
+    if (chrome.runtime.openOptionsPage && !hash) {
       chrome.runtime.openOptionsPage();
       window.close();
     } else {
-      chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/options.html') });
+      chrome.tabs.create({ url: chrome.runtime.getURL('src/pages/options.html' + (hash || '')) });
+      window.close();
     }
   }
 
   async function load() {
-    const s = await BAF.storage.getSettings();
+    let s;
+    try {
+      s = await BAF.storage.getSettings();
+    } catch (error) {
+      // 读不到设置就只显示错误，不显示开关，否则用户以为改的是真设置
+      $('loadError').hidden = false;
+      $('loadErrorText').textContent = `${error.message}。请关掉弹窗再打开一次。`;
+      $('needSetup').hidden = true;
+      $('ready').hidden = true;
+      return;
+    }
+    $('loadError').hidden = true;
     $('autoFavorite').checked = s.autoFavorite;
-    $('webProvider').value = ['off', 'native', 'tavily', 'anysearch'].includes(s.webProvider)
-      ? s.webProvider
-      : 'native';
-    // 没填模型时，直接告诉用户要先去设置，避免在视频页点了没反应
-    const needSetup = !s.baseUrl || !s.model;
-    $('needSetup').classList.toggle('hidden', !needSetup);
-    // 第一次打开（还没回答过）才问；答过不再出现
-    $('askNative').classList.toggle('hidden', s.nativeFavorite !== 'ask');
-  }
+    // 旧的 ask 等同于没开；这里不再问，直接按开关显示
+    $('nativeFavorite').checked = s.nativeFavorite === 'on';
 
-  function answerNative(value) {
-    $('askNative').classList.add('hidden');
-    patch({ nativeFavorite: value });
+    // 没填模型时不能讲用法（点了没反应），只给去体验和去设置两个入口
+    const needSetup = !s.baseUrl || !s.model;
+    $('needSetup').hidden = !needSetup;
+    $('ready').hidden = needSetup;
   }
 
   $('autoFavorite').addEventListener('change', event => {
     patch({ autoFavorite: event.target.checked });
   });
-  $('webProvider').addEventListener('change', event => {
-    patch({ webProvider: event.target.value });
+  $('nativeFavorite').addEventListener('change', event => {
+    patch({ nativeFavorite: event.target.checked ? 'on' : 'off' });
   });
-  $('openSettings').addEventListener('click', openSettings);
-  $('setupNow').addEventListener('click', openSettings);
-  $('askYes').addEventListener('click', () => answerNative('on'));
-  $('askNo').addEventListener('click', () => answerNative('off'));
+  $('openSettings').addEventListener('click', () => openSettings());
+  $('setupNow').addEventListener('click', () => openSettings());
+  $('tryDemo').addEventListener('click', () => openSettings('#demo'));
+  $('retryLoad').addEventListener('click', load);
 
   load();
 })();

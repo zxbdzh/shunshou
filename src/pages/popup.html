@@ -5,7 +5,7 @@
 <title>顺手收了</title>
 <link rel="stylesheet" href="../lib/tokens.css">
 <style>
-  /* 工具栏弹窗：只放最常改的三项，完整设置跳独立页。
+  /* 工具栏弹窗：先讲清视频页怎么用，再放两个最常改的开关，其余跳独立页。
      颜色和字体取自 tokens.css；这里只把局部名字指过去，省得逐条改名。 */
   /* 浏览器掌管原生窗口边角；外底保持中性，避免渐变和外阴影描出矩形。 */
   .sheet {
@@ -52,9 +52,25 @@
     transition: background .15s, color .15s, transform .2s var(--baf-spring);
   }
   .link:hover { background: var(--brand-soft); color: var(--brand); }
-
   .link:active { transform: scale(.95); }
   .body { padding: 0 16px 8px; }
+
+  /* 用法说明：三步一行一条，编号用主色 */
+  .how { padding: 2px 0 12px; }
+  .how strong { display: block; font-size: 13px; font-weight: 600; margin-bottom: 4px; }
+  .how ol { margin: 0; padding: 0; list-style: none; counter-reset: how; }
+  .how li {
+    position: relative; padding: 3px 0 3px 22px; color: var(--muted);
+    counter-increment: how;
+  }
+  .how li::before {
+    content: counter(how);
+    position: absolute; left: 0; top: 4px;
+    width: 15px; height: 15px; border-radius: 50%;
+    display: grid; place-items: center;
+    background: var(--brand-soft); color: var(--brand);
+    font-size: 11px; font-weight: 600; line-height: 1;
+  }
 
   .row {
     display: flex; align-items: center; justify-content: space-between; gap: 12px;
@@ -62,24 +78,10 @@
     border-top: 1px solid var(--line);
   }
   .row:first-child { border-top: 0; }
-  .row.hidden { display: none; }
+  .row[hidden] { display: none; }
   .row strong { display: block; font-weight: 600; font-size: 13px; }
   .row small { display: block; margin-top: 1px; color: var(--muted); font-size: 13px; }
-
-  select {
-    max-width: 132px;
-    padding: 6px 26px 6px 8px;
-    border: 1px solid var(--line); border-radius: var(--baf-r-sm);
-    background-color: var(--panel); color: var(--text);
-    font: inherit; font-size: 13px; outline: none;
-    appearance: none;
-    -webkit-appearance: none;
-    /* 系统箭头在深色下配色不受控，统一换成自绘的 */
-    background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='10' height='10' viewBox='0 0 24 24' fill='none' stroke='%239499a0' stroke-width='2.5' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M6 9l6 6 6-6'/%3E%3C/svg%3E");
-    background-repeat: no-repeat;
-    background-position: right 9px center;
-  }
-  select:focus { border-color: var(--brand); }
+  .row-actions { display: flex; flex: none; gap: 4px; }
 
   input.switch {
     appearance: none; flex: none;
@@ -95,44 +97,21 @@
   }
   input.switch:checked { background: var(--baf-brand); }
   input.switch:checked::after { transform: translateX(17px); }
-
   /* 按住时手柄拉长，像 iOS 那样给一个可拖的暗示 */
   input.switch:active::after { width: 22px; }
   input.switch:checked:active::after { transform: translateX(14px); }
+  input.switch:focus-visible { outline: 2px solid var(--brand); outline-offset: 2px; }
+
   .foot {
     display: flex; align-items: center; justify-content: space-between; gap: 8px;
     padding: 10px 16px 14px;
     border-top: 1px solid var(--line);
   }
-
-  /* 首次打开时问一次，答过就不再出现 */
-  .ask {
-    padding: 12px 16px 14px;
-    border-top: 1px solid var(--line);
-    background: var(--brand-soft);
-  }
-  .ask.hidden { display: none; }
-  .ask strong { display: block; font-size: 13px; }
-  .ask p { margin: 3px 0 10px; font-size: 13px; color: var(--muted); line-height: 1.5; }
-  .ask-actions { display: flex; gap: 8px; }
-  .mini {
-    padding: 5px 14px;
-    border: 1px solid var(--line); border-radius: var(--baf-r-sm);
-    background: var(--bg); color: var(--text);
-    font: inherit; font-size: 13px; cursor: pointer;
-    transition: border-color .15s, color .15s, filter .15s, transform .2s var(--baf-spring);
-  }
-  .mini:hover { border-color: var(--brand); color: var(--brand); }
-  .mini.primary {
-    background: var(--brand); border-color: var(--brand);
-    color: var(--brand-ink); font-weight: 600;
-  }
-  .mini.primary:hover { color: var(--brand-ink); filter: brightness(1.06); }
-  .mini:active { transform: scale(.96); }
+  .foot-links { display: flex; gap: 4px; }
+  .foot-links .link { padding-left: 6px; }
   .status { font-size: 13px; color: var(--muted); }
   .status.ok { color: var(--ok); }
-  .warn { color: var(--baf-faint); font-size: 13px; }
-  .warn.hidden { display: none; }
+  .status.err { color: var(--baf-danger); }
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
@@ -150,48 +129,61 @@
     <button id="openSettings" type="button" class="link">设置</button>
   </div>
 
-  <div id="askNative" class="ask hidden">
-    <strong>三连后帮你顺手分类？</strong>
-    <p>长按点赞三连把视频收进夹子后，顺手判断该放哪；如果 AI 觉得别的夹更合适，就在收藏按钮旁提示一句，不拦截原操作。</p>
-    <div class="ask-actions">
-      <button id="askYes" type="button" class="mini primary">开启</button>
-      <button id="askNo" type="button" class="mini">不用</button>
-    </div>
-  </div>
-
   <div class="body">
-    <div id="needSetup" class="row hidden">
+    <!-- 读取设置失败：只报错，不显示任何开关，避免误以为改的是真设置 -->
+    <div id="loadError" class="row" hidden>
       <span>
-        <strong>还没接模型</strong>
-        <small>先在设置里填接口和模型名</small>
+        <strong>读取设置失败</strong>
+        <small id="loadErrorText">请关掉弹窗再打开一次</small>
       </span>
-      <button id="setupNow" type="button" class="link">去设置</button>
+      <button id="retryLoad" type="button" class="link">重试</button>
     </div>
 
-    <label class="row" for="autoFavorite">
+    <!-- 还没配好 AI 服务：先去体验本地示例，或者直接去设置 -->
+    <div id="needSetup" class="row" hidden>
       <span>
-        <strong>直接收藏</strong>
-        <small>把握够高时不再确认</small>
+        <strong>还没接上 AI 服务</strong>
+        <small>可以先看示例，再去设置里选服务、填密钥</small>
       </span>
-      <input id="autoFavorite" type="checkbox" class="switch">
-    </label>
+      <span class="row-actions">
+        <button id="tryDemo" type="button" class="link">去体验</button>
+        <button id="setupNow" type="button" class="link">去设置</button>
+      </span>
+    </div>
 
-    <div class="row">
-      <span>
-        <strong>联网搜索</strong>
-        <small>补充网页信息再判断</small>
-      </span>
-      <select id="webProvider" aria-label="联网方式">
-        <option value="off">不联网</option>
-        <option value="native">模型自带</option>
-        <option value="tavily">Tavily</option>
-        <option value="anysearch">AnySearch</option>
-      </select>
+    <div id="ready" hidden>
+      <div class="how">
+        <strong>在 B 站视频页这样用</strong>
+        <ol>
+          <li>找到视频下方收藏按钮旁的「AI 收藏」</li>
+          <li>点它，AI 会从你已有的收藏夹里挑出最多三个</li>
+          <li>点一条就收藏到那个收藏夹；不合适就选「换个收藏夹」自己找</li>
+        </ol>
+      </div>
+
+      <label class="row" for="autoFavorite">
+        <span>
+          <strong>自动收藏</strong>
+          <small>AI 很有把握时直接收藏，不再问你</small>
+        </span>
+        <input id="autoFavorite" type="checkbox" class="switch">
+      </label>
+
+      <label class="row" for="nativeFavorite">
+        <span>
+          <strong>三连后提醒</strong>
+          <small>三连收藏后，有更合适的收藏夹就提醒一句</small>
+        </span>
+        <input id="nativeFavorite" type="checkbox" class="switch">
+      </label>
     </div>
   </div>
 
   <div class="foot">
-    <a class="link" href="manage.html" target="_blank" style="padding-left:0">整理收藏夹 →</a>
+    <span class="foot-links">
+      <a class="link" href="manage.html" target="_blank">整理</a>
+      <a class="link" href="manage.html#sec-history" target="_blank">历史</a>
+    </span>
     <span id="status" class="status" role="status" aria-live="polite"></span>
   </div>
   </main>
