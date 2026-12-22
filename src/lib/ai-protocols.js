@@ -16,6 +16,8 @@
 
   async function postJson(url, body, headers = {}) {
     const res = await fetch(url, {
+      // 避免跳转到其他服务时一并转发自定义密钥头和视频信息。
+      redirect: 'error',
       method: 'POST',
       signal: AbortSignal.timeout(90000),
       headers: { 'content-type': 'application/json', ...headers },
@@ -29,7 +31,7 @@
       // 保留原文，下面统一按响应异常处理。
     }
     if (!res.ok) {
-      // 不把 Key 带进错误信息，只保留状态码和服务端一句说明。
+      // 仅用于判断服务是否支持搜索，不将服务端原文返回给页面。
       const detail = json && (json.error?.message || json.message) || text.slice(0, 200);
       throw new AIError(`模型请求失败（HTTP ${res.status}）`, { status: res.status, detail });
     }

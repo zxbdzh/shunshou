@@ -54,6 +54,7 @@ test('Tavily 解析 results 并带 Bearer Key', async () => {
   // vm 上下文里的数组原型不同，转成本域对象再比较
   assert.deepEqual(JSON.parse(JSON.stringify(results)), [{ title: 'T1', url: 'https://a', snippet: 'S1' }]);
   assert.equal(calls[0].url, 'https://api.tavily.com/search');
+  assert.equal(calls[0].options.redirect, 'error');
   assert.equal(calls[0].options.headers.authorization, 'Bearer tv-key');
   assert.equal(calls[0].body.max_results, 5);
 });

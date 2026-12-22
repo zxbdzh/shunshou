@@ -26,7 +26,9 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     BAF.ai
       .callModel(config, { system, user, webSearch })
       .then(result => sendResponse({ ok: true, text: result.text }))
-      .catch(error => sendResponse({ ok: false, error: error.detail || error.message }));
+      // 服务端报错可能回显密钥或请求正文，不能转给页面或保存在整理草稿中。
+      .catch(error => sendResponse({ ok: false, error: [401, 403].includes(error?.status)
+        ? '请检查 AI 服务的密钥和模型权限。' : 'AI 暂时用不了，请检查设置或稍后重试。' }));
     return true; // 异步响应
   }
 
@@ -36,7 +38,7 @@ chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
     BAF.websearch
       .search(provider, apiKey, query)
       .then(results => sendResponse({ ok: true, results }))
-      .catch(error => sendResponse({ ok: false, error: error.detail || error.message }));
+      .catch(() => sendResponse({ ok: false, error: '暂时无法搜索网页。' }));
     return true;
   }
 

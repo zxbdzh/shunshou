@@ -31,6 +31,23 @@ test('仅首次安装打开示例，更新时不唤起页面或注入公告', ()
   assert.ok(!manifest.content_scripts.some(script => script.js.includes('src/content/whatsnew.js')));
 });
 
+test('后台不把服务回显的敏感信息发给视频页或整理草稿', async () => {
+  let receive;
+  const runtime = {
+    onInstalled: { addListener() {} },
+    onMessage: { addListener(fn) { receive = fn; } }
+  };
+  const fail = async () => { throw Object.assign(new Error('private response'), { detail: 'private detail', status: 401 }); };
+  const BAF = { ai: { callModel: fail }, websearch: { search: fail } };
+  const source = readFileSync(join(root, manifest.background.service_worker), 'utf8');
+  vm.runInNewContext(source, { chrome: { runtime }, importScripts() {}, BAF });
+  for (const type of ['baf:classify', 'baf:search']) {
+    const response = await new Promise(resolve => receive({ type }, {}, resolve));
+    assert.equal(response.ok, false);
+    assert.ok(response.error);
+    assert.doesNotMatch(JSON.stringify(response), /private/);
+  }
+});
 test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () => {
   // 全站条目负责给管理页当接口宿主；必须排在视频页条目之前，保证 BAF.api 已就绪。
   const bridge = manifest.content_scripts[0];

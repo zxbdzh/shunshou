@@ -31,6 +31,7 @@
     const timer = setTimeout(() => controller.abort(), TIMEOUT_MS);
     try {
       const res = await fetch(url, {
+        redirect: 'error',
         method: 'POST',
         headers: {
           'content-type': 'application/json',

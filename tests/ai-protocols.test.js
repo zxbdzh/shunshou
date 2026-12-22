@@ -39,6 +39,7 @@ test('Chat Completions 发送 system/user 消息并解析 choices', async () => 
 
   assert.equal(text, '默认收藏夹');
   assert.equal(calls[0].url, 'https://api.example.com/v1/chat/completions');
+  assert.equal(calls[0].options.redirect, 'error');
   assert.equal(calls[0].options.headers.authorization, 'Bearer sk-test');
   assert.deepEqual(calls[0].body.messages[0], { role: 'system', content: 'S' });
 });
