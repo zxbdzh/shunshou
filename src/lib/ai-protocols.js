@@ -17,6 +17,7 @@
   async function postJson(url, body, headers = {}) {
     const res = await fetch(url, {
       method: 'POST',
+      signal: AbortSignal.timeout(90000),
       headers: { 'content-type': 'application/json', ...headers },
       body: JSON.stringify(body)
     });

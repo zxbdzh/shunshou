@@ -24,7 +24,7 @@ function loadAi({ ok = true, status = 200, response = {}, responses = null } = {
     }
     return { ok, status, text: async () => JSON.stringify(response) };
   };
-  const sandbox = { fetch: fetchMock, Error, JSON, encodeURIComponent, console };
+  const sandbox = { fetch: fetchMock, AbortSignal, Error, JSON, encodeURIComponent, console };
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
