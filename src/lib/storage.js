@@ -10,6 +10,7 @@
     model: '',
     confidenceThreshold: 0.8, // 高置信度直接收藏的门槛，默认 0.8
     autoFavorite: false,      // 默认关闭，必须由用户主动开启
+    pauseOnFullscreenChoice: true,
     captureComments: true,
     captureDanmaku: false,
     // 现有收藏夹都不合适时，是否允许让模型建议新建
@@ -20,13 +21,15 @@
     webAnysearchKey: '',
     // 初判把握达到这个值就跳过搜索与复判，省一次调用
     searchSkipThreshold: 0.85,
-    // 三连后是否提示改收藏夹：ask 首次询问 / on 开启 / off 关闭
-    nativeFavorite: 'ask'
+    // 旧版的 ask 与 off 都不主动提醒，用户可在弹窗里开启。
+    nativeFavorite: 'off'
   };
 
   function getSettings() {
-    return new Promise(resolve => {
+    return new Promise((resolve, reject) => {
       chrome.storage.local.get(KEY, data => {
+        // 没读到原配置时不能把默认值合并后写回，避免丢失用户填好的服务。
+        if (chrome.runtime?.lastError) return reject(new Error('无法读取设置，请重新打开插件后再试。'));
         resolve(Object.assign({}, DEFAULTS, data[KEY] || {}));
       });
     });
@@ -35,8 +38,11 @@
   function saveSettings(patch) {
     return getSettings().then(current => {
       const next = Object.assign({}, current, patch);
-      return new Promise(resolve => {
-        chrome.storage.local.set({ [KEY]: next }, () => resolve(next));
+      return new Promise((resolve, reject) => {
+        chrome.storage.local.set({ [KEY]: next }, () => {
+          if (chrome.runtime?.lastError) return reject(new Error('设置没有保存，请检查浏览器存储空间后重试。'));
+          resolve(next);
+        });
       });
     });
   }

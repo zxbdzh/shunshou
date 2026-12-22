@@ -27,16 +27,32 @@ function loadStorage() {
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
-  return { storage: sandbox.BAF.storage, store };
+  return { storage: sandbox.BAF.storage, store, chrome };
 }
 
 test('未保存时返回默认配置，直接收藏默认关闭', async () => {
   const { storage } = loadStorage();
   const s = await storage.getSettings();
   assert.equal(s.autoFavorite, false);
+  assert.equal(s.pauseOnFullscreenChoice, true);
+  assert.equal(s.nativeFavorite, 'off');
   assert.equal(s.confidenceThreshold, 0.8);
 });
 
+test('旧用户升级保留设置，存储异常时不覆盖旧值或误报成功', async () => {
+  const { storage, store, chrome } = loadStorage();
+  store[storage.KEY] = { nativeFavorite: 'on', autoFavorite: true, model: 'm1' };
+  await storage.saveSettings({ pauseOnFullscreenChoice: false });
+  assert.equal(store[storage.KEY].autoFavorite, true);
+  assert.equal(store[storage.KEY].nativeFavorite, 'on');
+  assert.equal((await storage.getSettings()).pauseOnFullscreenChoice, false);
+  chrome.runtime = { lastError: { message: 'read' } };
+  await assert.rejects(storage.saveSettings({ model: 'm2' }), /读取/);
+  chrome.runtime.lastError = null;
+  chrome.storage.local.set = (_, cb) => { chrome.runtime.lastError = { message: 'write' }; cb(); };
+  await assert.rejects(storage.saveSettings({ model: 'm3' }), /没有保存/);
+  assert.equal(store[storage.KEY].model, 'm1');
+});
 test('保存只覆盖传入字段，其余保留', async () => {
   const { storage } = loadStorage();
   await storage.saveSettings({ model: 'm1' });

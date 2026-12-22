@@ -2,8 +2,9 @@
 // 内容脚本受页面 CORS 限制，不能直接请求任意模型接口，所以由后台代发。
 importScripts('../lib/ai-protocols.js', '../lib/websearch.js');
 
-chrome.runtime.onInstalled.addListener(() => {
-  chrome.runtime.openOptionsPage();
+chrome.runtime.onInstalled.addListener(({ reason }) => {
+  // 扩展和浏览器更新也会触发这个事件，只有首次安装才展示示例。
+  if (reason === 'install') chrome.runtime.openOptionsPage();
 });
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {

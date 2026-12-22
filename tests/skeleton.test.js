@@ -3,6 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync, existsSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
 import { dirname, join } from 'node:path';
+import vm from 'node:vm';
 
 const root = join(dirname(fileURLToPath(import.meta.url)), '..');
 const manifest = JSON.parse(readFileSync(join(root, 'manifest.json'), 'utf8'));
@@ -11,6 +12,23 @@ test('使用 Manifest V3 且不申请全站权限', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.ok(!manifest.host_permissions.includes('<all_urls>'));
   assert.deepEqual(manifest.permissions, ['storage']);
+});
+
+test('仅首次安装打开示例，更新时不唤起页面或注入公告', () => {
+  let installed;
+  let opens = 0;
+  const runtime = {
+    onInstalled: { addListener(fn) { installed = fn; } },
+    openOptionsPage() { opens++; },
+    onMessage: { addListener() {} }
+  };
+  const source = readFileSync(join(root, manifest.background.service_worker), 'utf8');
+  vm.runInNewContext(source, { chrome: { runtime }, importScripts() {} });
+  for (const reason of ['update', 'chrome_update', 'shared_module_update']) installed({ reason });
+  assert.equal(opens, 0);
+  installed({ reason: 'install' });
+  assert.equal(opens, 1);
+  assert.ok(!manifest.content_scripts.some(script => script.js.includes('src/content/whatsnew.js')));
 });
 
 test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () => {
