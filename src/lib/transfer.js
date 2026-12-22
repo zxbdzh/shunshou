@@ -96,6 +96,8 @@
       const saved = await BAF.history.add(op);
       row.done = !saved.undone;
       row.historyId = op.id;
+      row.removeOnly = !!op.removeOnly;
+      if (row.done && draft.completed) draft.completed[op.id] = row.removeOnly ? null : op.folderId;
       row.error = saved.undone ? '已撤销' : '';
     } else {
       row.error = result.reason || '未移动，请重新确认。';

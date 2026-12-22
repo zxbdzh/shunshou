@@ -48,7 +48,7 @@
   }
 
   function start(mid, folderId, items, threshold, size) {
-    return { mid, folderId, items, threshold, size, cursor: 0, rows: [], deferred: [], groups: [], grouped: false };
+    return { mid, folderId, items, threshold, size, cursor: 0, completed: {}, rows: [], deferred: [], groups: [], grouped: false };
   }
 
   // 清单只写一次，之后每条只更新进度和审阅结果。写失败必须中止，不能带着未保存的操作继续移动。
@@ -92,6 +92,31 @@
   }
 
   const pending = row => row.selected && row.target && !row.done && !row.kept && !row.unknown;
+
+  // 本轮可能超过历史记录的 200 条上限。只留操作 ID 和去向，null 表示仅移出原夹。
+  function summary(completed) {
+    const targets = Object.values(completed);
+    const moved = targets.filter(id => id != null);
+    return { moved: moved.length, folders: new Set(moved.map(String)).size, removed: targets.length - moved.length };
+  }
+
+  function reconcileUndo(draft, undone) {
+    let changed = false;
+    for (const row of draft.rows) {
+      if (row.done && undone.has(row.historyId)) {
+        Object.assign(row, { done: false, selected: false, manual: true, error: '已撤销' });
+        changed = true;
+      }
+    }
+    // 撤销的条目可能已不在当前批，旧版草稿没有本轮汇总。
+    for (const id of undone) {
+      if (draft.completed && Object.hasOwn(draft.completed, id)) {
+        delete draft.completed[id];
+        changed = true;
+      }
+    }
+    return changed;
+  }
 
   function advance(draft, size) {
     if (draft.rows.some(row => pending(row) || row.unknown) || remaining(draft).length || draft.pending) {
@@ -143,5 +168,5 @@
   }
 
   globalThis.BAF = globalThis.BAF || {};
-  BAF.organizer = { snapshot, start, save, restore, discard, setThreshold, remaining, advance, pending, groupPrompt, groupsFrom };
+  BAF.organizer = { snapshot, start, save, restore, discard, setThreshold, remaining, advance, pending, summary, reconcileUndo, groupPrompt, groupsFrom };
 })();

@@ -129,6 +129,25 @@ test('同账号同夹恢复未扫完的批次，忽略后加的视频，完成�
   assert.equal((await org.restore(1, 8)).items.length, 4);
 });
 
+test('整轮统计跨批保留，按目标夹去重；只移出和已撤销不计为新移入', async () => {
+  const org = load();
+  const draft = org.start(42, 1, [{id: 3}, {id: 2}, {id: 1}], 0.8, 2);
+  draft.rows = [{done: true, historyId: 'a'}, {done: true, historyId: 'b'}];
+  Object.assign(draft.completed, {a: 7, b: null});
+  assert.equal(org.advance(draft, 2), 'scan');
+  await org.save(draft, true);
+  const resumed = await org.restore(42, 1);
+  resumed.rows = [{done: true, historyId: 'c'}];
+  resumed.completed.c = '7';
+  assert.deepEqual({...org.summary(resumed.completed)}, {moved: 2, folders: 1, removed: 1});
+  assert.equal(org.reconcileUndo(resumed, new Set(['a', 'b', 'unrelated'])), true);
+  assert.equal(org.reconcileUndo(resumed, new Set(['a', 'b'])), false);
+  assert.deepEqual({...org.summary(resumed.completed)}, {moved: 1, folders: 1, removed: 0});
+  assert.equal(org.reconcileUndo(resumed, new Set(['c'])), true);
+  assert.equal(resumed.rows[0].done, false);
+  assert.deepEqual({...org.summary(resumed.completed)}, {moved: 0, folders: 0, removed: 0});
+});
+
 test('已选择或结果不明时不得跳到下一批', () => {
   const org = load();
   const draft = org.start(1, 2, [{id: 9}], 0.8, 20);

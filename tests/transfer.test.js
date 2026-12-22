@@ -184,7 +184,7 @@ test('未勾选不动，写后断网重开只核对，不重发、不触碰下�
   vm.runInContext(source, scope);
   const api = mockApi();
   const row = { aid: op.aid, target: {folderId: 9}, selected: false };
-  const draft = { mid: op.mid, folderId: op.fromFolderId, rows: [row, {aid: 456, selected: true}] };
+  const draft = { mid: op.mid, folderId: op.fromFolderId, completed: {}, rows: [row, {aid: 456, selected: true}] };
   const entry = { ...op, id: 'batch:123' };
   const { move, recover } = scope.BAF.transfer;
   await assert.rejects(move(api, draft, row, entry));
@@ -201,6 +201,7 @@ test('未勾选不动，写后断网重开只核对，不重发、不触碰下�
   assert.equal(interrupted.canClose, false);
   assert.equal(history.length, 0);
   const reopened = saved.at(-1);
+  assert.deepEqual(reopened.completed, {});
   api.nav = {mid: 42};
   api.folders = [{ id: 5, fav_state: 1 }];
   const missing = await recover(api, reopened);
@@ -216,9 +217,25 @@ test('未勾选不动，写后断网重开只核对，不重发、不触碰下�
   assert.equal((await recover(api, reopened)).state, 'done');
   assert.equal(reopened.pending, undefined);
   assert.equal(reopened.rows[0].done, true);
+  assert.deepEqual(saved.at(-1).completed, { [entry.id]: op.folderId });
   assert.equal(reopened.rows[1].selected, true);
   assert.equal(api.calls.filter(c => c.aid).length, 1);
   assert.equal(history[0].id, entry.id);
+});
+
+test('两边已有时只记移出原夹，不把已有收藏算作新去向', async () => {
+  const scope = vm.createContext({ BAF: {
+    organizer: { pending: r => r.selected, save: async () => {} },
+    history: { add: async item => item }
+  } });
+  vm.runInContext(source, scope);
+  const row = { aid: op.aid, target: { folderId: op.folderId }, selected: true };
+  const draft = { mid: op.mid, folderId: op.fromFolderId, completed: {}, rows: [row] };
+  const entry = { ...only, id: 'batch:123' };
+  await scope.BAF.transfer.move(mockApi(folderStates(1, 1)), draft, row, entry);
+  assert.equal(row.done, true);
+  assert.equal(row.removeOnly, true);
+  assert.deepEqual(draft.completed, { [entry.id]: null });
 });
 
 test('在途标记未能保存时，页面不锁死，也不发送移动', async () => {
