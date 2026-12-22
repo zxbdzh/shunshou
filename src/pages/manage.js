@@ -269,7 +269,7 @@
     await withBili(async api => {
       for (const [i, row] of selected.entries()) {
         if (stopped()) return;
-        status('核对原夹和目标夹 ' + (i + 1) + '/' + selected.length + '…');
+        status('核对两个收藏夹 ' + (i + 1) + '/' + selected.length + '…');
         setProgress(i, selected.length);
         const op = operation(row, batchId);
         const result = await limit(() => BAF.transfer.inspect(api, op));
@@ -294,12 +294,12 @@
       }
       if (stopped()) return;
       await org.save(draft);
-      if (!verified.length) throw new Error('没有可以移动的视频，请检查待判断项。');
+      if (!verified.length) throw new Error('没有可以移动的视频，请先为视频选择其他收藏夹。');
       const duplicates = verified.filter(x => x.row.duplicate).length;
       const message = '从「' + source().title + '」移动 ' + (verified.length - duplicates) + ' 条，不影响其他夹。' +
         (duplicates ? '另外 ' + duplicates + ' 条两边都有，只有单独勾选才移出原夹。' : '') +
         (verified.length < selected.length ? '已跳过 ' + (selected.length - verified.length) + ' 条状态变化的视频。' : '');
-      if (!await confirmAction('确认本批去向', message, '确认执行', details)) {
+      if (!await confirmAction('确认要移动的视频', message, '确认移动', details)) {
         status('已取消，未移动。');
         return;
       }
@@ -387,13 +387,13 @@
 
   async function model(config, prompt) {
     const reply = await within(chrome.runtime.sendMessage({ type: 'baf:classify', config, ...prompt }), 95000);
-    if (!reply?.ok) throw new Error(reply?.error || '模型请求失败');
+    if (!reply?.ok) throw new Error(reply?.error || 'AI 服务暂时没有响应');
     return reply.text;
   }
 
   async function scan() {
     const settings = await BAF.storage.getSettings();
-    if (!settings.baseUrl || !settings.model) throw new Error('先在设置页填写模型接口和模型名。');
+    if (!settings.baseUrl || !settings.model) throw new Error('请先到设置页连接 AI 服务。');
     const folderId = source().id;
     await withBili(async api => {
       await account(api);
@@ -401,7 +401,7 @@
       status('正在读取本轮清单…');
       const limit = BAF.rateLimit.createLimiter(350);
       const items = await org.snapshot(page => limit(() => api.read(folderId, page)), (count, total, verifying) => {
-        status(verifying ? '正在核对本轮清单顺序…' : '已读取 ' + count + ' 条视频，正在固定本轮清单…');
+        status(verifying ? '正在核对本轮清单顺序…' : '已读取 ' + count + ' 条视频，正在准备本轮清单…');
         // 多页要读两遍，复核时接着走后半程，避免进度突然倒退。
         setProgress((verifying ? total : 0) + count, 2 * total);
       }, stopped);
@@ -421,7 +421,7 @@
         system: BAF.classify.system(), user: BAF.classify.buildPrompt(video, folders, preferences)
       });
       const parsed = BAF.classify.extractJson(reply);
-      if (!Array.isArray(parsed?.suggestions) && !parsed?.folder && !parsed?.newFolder) throw new Error('无法识别模型结果');
+      if (!Array.isArray(parsed?.suggestions) && !parsed?.folder && !parsed?.newFolder) throw new Error('没能读懂 AI 的推荐');
       const suggestions = BAF.classify.parseSuggestions(reply, folders);
       if (!suggestions.length && (parsed.suggestions?.length || parsed.folder)) throw new Error('未能匹配已有收藏夹');
       return suggestions;
@@ -448,7 +448,7 @@
           const reply = await model(settings, org.groupPrompt(unmatched));
           draft.groups = org.groupsFrom(reply, unmatched, folders);
         } catch {
-          draft.groupError = '未获取到新夹建议，可手动选夹。';
+          draft.groupError = '未获取到新夹建议，可以自己选收藏夹。';
         }
         await org.save(draft);
       }
@@ -494,7 +494,7 @@
       await account(api);
       if (!group.creating && matches().length) {
         setFolders(list, draft.folderId);
-        throw new Error('已有同名收藏夹，未新建。请直接改投。');
+        throw new Error('已有同名收藏夹，请点「换个收藏夹」选择它。');
       }
       if (!group.creating) {
         group.creating = true;
@@ -538,7 +538,7 @@
     const later = (draft?.deferred.length || 0) + waiting;
     const count = draft ? Math.min(draft.items.length, draft.cursor + rows.length) : 0;
     $('progress-text').textContent = draft ? '本轮已分类 ' + count + ' / ' + draft.items.length +
-      (draft.reviewing ? ' · 暂存复审' : '') + (draft.deferred.length ? ' · 另有 ' + draft.deferred.length + ' 条暂存' : '') : '';
+      (draft.reviewing ? ' · 回看暂存的视频' : '') + (draft.deferred.length ? ' · 另有 ' + draft.deferred.length + ' 条暂存' : '') : '';
     folderEl.disabled = !!busy || !folders.length;
     $('size').disabled = blocked || !!(draft && !complete);
     $('threshold').disabled = blocked;
@@ -554,7 +554,7 @@
     $('apply').textContent = '核对并移动（' + selected + '）';
     $('next').hidden = $('apply').hidden;
     $('next').disabled = blocked || !!selected || !!(draft?.reviewing && waiting === rows.length && !draft.deferred.length);
-    $('next').textContent = more ? '下一批' : later ? '复审暂存项' : '完成本轮';
+    $('next').textContent = more ? '下一批' : later ? '查看暂存视频' : '完成本轮';
     $('undo-batch').disabled = blocked;
     $('list').inert = blocked;
     if (finished) status('本轮已完成。' + describeMoves(finished), 'ok');
@@ -589,7 +589,7 @@
     org.setThreshold(draft, draft.threshold);
     await org.save(draft);
     if (mode === 'scan') return scan();
-    status('这是之前暂存的视频。选定去向或留在原夹，即可完成本轮。');
+    status('这是之前暂存的视频。选好收藏夹或点「不移动」，即可完成本轮。');
   }
 
   function init() {

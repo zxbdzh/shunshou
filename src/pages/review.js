@@ -135,7 +135,7 @@
     const label = folder => String(folder.folderTitle != null ? folder.folderTitle : folder.title || '未命名收藏夹');
     const candidates = (Array.isArray(row.candidates) ? row.candidates : []).filter(c => c && usable(c) && ctx.folders.some(f => sameFolder(f.id, c.folderId)));
     if (candidates.length) {
-      panel.appendChild(el('div', 'rv-panel-label', '候选收藏夹'));
+      panel.appendChild(el('div', 'rv-panel-label', 'AI 推荐'));
       const chips = el('div', 'rv-chips');
       for (const candidate of candidates) {
         const score = pct(candidate.confidence);
@@ -213,8 +213,8 @@
     const tags = el('div', 'rv-tags');
     if (row.done) tags.appendChild(el('span', 'rv-tag ok', row.removeOnly ? '仅移出原夹' : '已移动'));
     if (row.unknown) tags.appendChild(el('span', 'rv-tag warn', '状态不明'));
-    if (row.kept) tags.appendChild(el('span', 'rv-tag', '留在原夹'));
-    if (row.duplicate) tags.appendChild(el('span', 'rv-tag warn', '目标夹已有这个视频'));
+    if (row.kept) tags.appendChild(el('span', 'rv-tag', '不移动'));
+    if (row.duplicate) tags.appendChild(el('span', 'rv-tag warn', '这个收藏夹里已有此视频'));
     if (row.error && !row.kept) tags.appendChild(el('span', row.unmatched ? 'rv-tag' : 'rv-tag err', row.error));
     if (!row.aid && !row.done) tags.appendChild(el('span', 'rv-tag', '缺少视频编号，无法移动'));
     if (tags.childElementCount) body.appendChild(tags);
@@ -230,16 +230,16 @@
     }
     if (marked) body.appendChild(routeLine());
     if (row.kept) {
-      body.appendChild(el('div', 'rv-target', '留在原夹，不移动'));
+      body.appendChild(el('div', 'rv-target', '保留在当前收藏夹'));
     } else if (manualTarget) {
-      body.appendChild(el('div', 'rv-target is-manual', `改投「${row.target.folderTitle || '未命名收藏夹'}」· 手动选择`));
+      body.appendChild(el('div', 'rv-target is-manual', `选了「${row.target.folderTitle || '未命名收藏夹'}」· 手动选择`));
     } else if (!target && suggestion && String(suggestion.folderId) === String(ctx.folderId)) {
-      body.appendChild(el('div', 'rv-target', '建议留在原夹，请确认或改投'));
+      body.appendChild(el('div', 'rv-target', '建议保留在这里，也可以换个收藏夹'));
     }
 
     const actions = el('div', 'rv-actions');
     const open = canEdit && state.openKey != null && keyOf(row) === state.openKey;
-    const retarget = button(open ? '收起' : '改投', 'btn rv-btn', () => {
+    const retarget = button(open ? '收起' : '换个收藏夹', 'btn rv-btn', () => {
       clearMark();
       state.openKey = open ? null : keyOf(row);
       state.query = '';
@@ -254,7 +254,7 @@
     actions.appendChild(retarget);
 
     if (row.kept) {
-      const back = button('改回', 'btn rv-btn', () => {
+      const back = button('重新选择', 'btn rv-btn', () => {
         row.kept = false;
         row.selected = movable(row);
         row.manual = true;
@@ -263,7 +263,7 @@
       back.disabled = !canEdit;
       actions.appendChild(back);
     } else {
-      const keep = button('留在原夹', 'btn rv-btn', () => {
+      const keep = button('不移动', 'btn rv-btn', () => {
         row.kept = true;
         row.selected = false;
         row.manual = true;
@@ -286,7 +286,7 @@
       const key = row.kept ? 'keep' : target ? `f${target.folderId}` : 'none';
       if (!groups.has(key)) {
         groups.set(key, {
-          title: row.kept ? '留在原夹' : target ? `「${target.folderTitle || '未命名收藏夹'}」` : '未选择目标',
+          title: row.kept ? '不移动' : target ? `「${target.folderTitle || '未命名收藏夹'}」` : '还没选收藏夹',
           rows: []
         });
       }
@@ -316,7 +316,7 @@
       ? rows.filter(row => pending(row) || state.mark?.row === row)
       : rows;
     if (!visible.length) {
-      const empty = el('div', 'rv-empty', '这一批没有待判断的条目。');
+      const empty = el('div', 'rv-empty', '这一批没有需要你选的视频。');
       empty.appendChild(button('看全部', 'btn rv-btn', () => {
         clearMark();
         state.view = 'all';
@@ -336,7 +336,7 @@
     const views = el('div', 'rv-views');
     views.setAttribute('role', 'group');
     views.setAttribute('aria-label', '查看方式');
-    for (const [id, text, count] of [['pending', '待判断', pendingCount], ['all', '全部', rows.length], ['group', '按目标夹', rows.length]]) {
+    for (const [id, text, count] of [['pending', '需要你来选', pendingCount], ['all', '全部', rows.length], ['group', '按收藏夹查看', rows.length]]) {
       const item = button(`${text} ${count}`, 'rv-view', () => {
         state.view = id;
         clearMark();
@@ -356,7 +356,7 @@
     // 「待判断」只动当前看得见的行；「全部 / 按目标夹」才是整批，隐藏行不会被取消或改动
     const filtered = state.view === 'pending';
     const scope = filtered ? rows.filter(pending) : rows;
-    const all = button(filtered ? '全选待判断' : '全选本批', 'btn rv-btn', () => setAll(scope, true, ctx));
+    const all = button(filtered ? '全选可移动项' : '全选本批', 'btn rv-btn', () => setAll(scope, true, ctx));
     all.disabled = !ctx.editable || !scope.some(row => !row.selected && movable(row));
     bulk.appendChild(all);
     if (!filtered) {

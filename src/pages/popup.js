@@ -52,7 +52,7 @@
     // 旧的 ask 等同于没开；这里不再问，直接按开关显示
     $('nativeFavorite').checked = s.nativeFavorite === 'on';
 
-    // 没填模型时不能讲用法（点了没反应），只给去体验和去设置两个入口
+    // 未连接时，体验和设置分别跳到对应位置。
     const needSetup = !s.baseUrl || !s.model;
     $('needSetup').hidden = !needSetup;
     $('ready').hidden = needSetup;
@@ -65,7 +65,7 @@
     patch({ nativeFavorite: event.target.checked ? 'on' : 'off' });
   });
   $('openSettings').addEventListener('click', () => openSettings());
-  $('setupNow').addEventListener('click', () => openSettings());
+  $('setupNow').addEventListener('click', () => openSettings('#sec-model'));
   $('tryDemo').addEventListener('click', () => openSettings('#demo'));
   $('retryLoad').addEventListener('click', load);
 
