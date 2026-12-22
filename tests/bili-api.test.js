@@ -119,6 +119,30 @@ test('新建收藏夹默认私密并带 csrf', async () => {
   assert.equal(body.get('csrf'), 'tok123');
 });
 
+test('写保护钩子在账号核验后、POST 前同步执行，抛错时不发送 POST', async () => {
+  const { api, calls } = loadApi({ response: { code: 0, data: { mid: 42, isLogin: true } } });
+  let hookCalls = 0;
+  await api.moveResource({
+    mid: 42,
+    aid: 123,
+    addMediaIds: [10],
+    beforeSubmit() {
+      hookCalls++;
+      assert.deepEqual(calls.map(call => call.options.method), ['GET']);
+    }
+  });
+  assert.equal(hookCalls, 1);
+  assert.deepEqual(calls.map(call => call.options.method), ['GET', 'POST']);
+
+  const blocked = loadApi({ response: { code: 0, data: { mid: 42, isLogin: true } } });
+  await assert.rejects(blocked.api.createFolder({
+    mid: 42,
+    title: '不创建',
+    beforeSubmit() { throw new Error('面板失效'); }
+  }), /面板失效/);
+  assert.deepEqual(blocked.calls.map(call => call.options.method), ['GET']);
+});
+
 test('接口返回非 0 code 时抛出带 code 的错误', async () => {
   const { api } = loadApi({ response: { code: -101, message: '账号未登录' } });
   await assert.rejects(() => api.getNav(), err => {

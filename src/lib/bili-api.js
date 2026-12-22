@@ -22,7 +22,7 @@
   // 退避两次仍失败才放弃，避免一次抖动就让整轮扫描作废。
   const RETRY_DELAYS = [1500, 4000];
 
-  async function request(path, { method = 'GET', params = null, mid } = {}) {
+  async function request(path, { method = 'GET', params = null, mid, beforeSubmit } = {}) {
     const options = { method, credentials: 'include', signal: AbortSignal.timeout(15000) };
 
     if (params) {
@@ -36,6 +36,8 @@
       body.set('csrf', csrf);
       options.body = body;
       options.headers = { 'content-type': 'application/x-www-form-urlencoded' };
+      // 同步保护钩子位于账号核验之后、实际 fetch 之前；现有调用方无需传入。
+      if (beforeSubmit) beforeSubmit();
     }
 
     let res = await fetch(API + path, options);
@@ -86,9 +88,10 @@
   // 收藏或移动：add_media_ids 是目标收藏夹，del_media_ids 是原收藏夹。
   // 用网页版接口 /x/v3/fav/resource/deal：旧的 medialist/gateway 版本在批量整理时会被
   // B 站以 HTTP 412 风控拦截（返回 HTML），网页版接口同样参数、同样效果，且不受该限流影响。
-  async function moveResource({ mid, aid, addMediaIds = [], delMediaIds = [] }) {
+  // beforeSubmit 是可选同步钩子，在账号/CSRF 核验后、POST 发出前调用；旧调用方不传仍保持原行为。
+  async function moveResource({ mid, aid, addMediaIds = [], delMediaIds = [], beforeSubmit }) {
     return request('/x/v3/fav/resource/deal', {
-      method: 'POST', mid,
+      method: 'POST', mid, beforeSubmit,
       params: {
         rid: aid,
         type: 2,
@@ -98,9 +101,9 @@
     });
   }
 
-  async function createFolder({ mid, title, privacy = 1 }) {
+  async function createFolder({ mid, title, privacy = 1, beforeSubmit }) {
     return request('/x/v3/fav/folder/add', {
-      method: 'POST', mid,
+      method: 'POST', mid, beforeSubmit,
       params: { title, privacy, intro: '' }
     });
   }
