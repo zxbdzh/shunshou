@@ -151,11 +151,39 @@
     return btn;
   }
 
+  // B 站的收藏数在定宽控件里。按文字末尾计算留白，不改原按钮的尺寸和点击事件。
+  let favLabel;
+  function alignEntry() {
+    if (!favLabel) return;
+    const anchor = entry.previousElementSibling;
+    if (!anchor?.contains(favLabel)) return;
+    // 有些布局已用 gap 排好整行，只补偿收藏项自己的留白。
+    const gap = parseFloat(getComputedStyle(anchor.parentElement).columnGap) ? 0 : 26;
+    const label = favLabel.getBoundingClientRect();
+    const tail = label.width ? anchor.getBoundingClientRect().right - label.right : 0;
+    const left = gap - tail - parseFloat(getComputedStyle(anchor).marginRight);
+    entry.style.margin = `0 ${gap}px 0 ${left}px`;
+    current?.refresh();
+  }
+  const spacing = new ResizeObserver(alignEntry);
+  window.addEventListener('resize', alignEntry);
+
   function ensureEntry() {
     scheduled = false;
     const stage = BAF.player.stage();
     const controls = BAF.player.controls(stage);
     const fav = !stage && findFavButton();
+    const anchor = fav && (fav.closest('.toolbar-left-item-wrap') || fav);
+    const label = fav ? fav.querySelector('.video-fav-info') || fav : null;
+    if (label !== favLabel) {
+      spacing.disconnect();
+      favLabel = label;
+      entry?.style.removeProperty('margin');
+      if (label) {
+        spacing.observe(label);
+        spacing.observe(anchor);
+      }
+    }
     if (!controls && !fav) {
       entry?.remove();
       current?.refresh();
@@ -167,7 +195,6 @@
       if (entry.parentElement !== controls) controls.prepend(entry);
     } else {
       // 收藏星的外层也可能监听点击，插件按钮放在整个控件旁边。
-      const anchor = fav.closest('.toolbar-left-item-wrap') || fav;
       if (anchor.nextElementSibling !== entry) anchor.after(entry);
     }
     current?.refresh();

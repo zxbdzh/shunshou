@@ -23,7 +23,8 @@
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'AI 收藏');
     const head = node('div', 'baf-panel-head');
-    const exit = button('×', close);
+    const exit = button('', close);
+    exit.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
     exit.className = 'baf-panel-close';
     exit.setAttribute('aria-label', '关闭');
     const title = node('strong', '', 'AI 收藏');
@@ -56,12 +57,16 @@
       const compact = el.dataset.compact === 'true';
       const { offsetWidth: width, offsetHeight: height } = el;
       const rect = anchor.getBoundingClientRect();
-      const up = rect.bottom + height + 8 > innerHeight;
-      const x = stage ? (compact ? innerWidth - width - 24 : (innerWidth - width) / 2) : rect.left;
-      const y = stage ? (compact ? innerHeight - height - 84 : (innerHeight - height) / 2) :
+      // 固定定位的可用宽度不含滚动条，窄屏也要给右边留出 8px。
+      const roomX = document.documentElement.clientWidth - width;
+      const roomY = innerHeight - height;
+      // 始终选空间更大的一侧，避免加载、推荐和成功三种高度让面板来回跳。
+      const up = rect.top > innerHeight - rect.bottom;
+      const x = stage ? (compact ? roomX - 24 : roomX / 2) : rect.left;
+      const y = stage ? (compact ? roomY - 84 : roomY / 2) :
         (up ? rect.top - height - 8 : rect.bottom + 8);
-      el.style.left = `${Math.max(8, Math.min(innerWidth - width - 8, x))}px`;
-      el.style.top = `${Math.max(8, Math.min(innerHeight - height - 8, y))}px`;
+      el.style.left = `${Math.max(8, Math.min(roomX - 8, x))}px`;
+      el.style.top = `${Math.max(8, Math.min(roomY - 8, y))}px`;
       el.style.setProperty('--baf-origin', stage ? 'center' : up ? 'left bottom' : 'left top');
     }
 
@@ -81,11 +86,6 @@
     for (const name of ['click', 'dblclick', 'keydown', 'keyup', 'pointerdown', 'mousedown']) {
       el.addEventListener(name, event => event.stopPropagation());
     }
-    el.addEventListener('pointermove', event => {
-      const rect = el.getBoundingClientRect();
-      el.style.setProperty('--baf-gx', `${event.clientX - rect.left}px`);
-      el.style.setProperty('--baf-gy', `${event.clientY - rect.top}px`);
-    });
 
     function show(heading, children, actions = [], compact = false) {
       if (!active()) return;
@@ -158,6 +158,8 @@
         if (saved.has(String(item.folderId))) {
           top.appendChild(node('span', 'baf-cand-badge', '已收藏'));
           card.disabled = true;
+        } else if (i === 0) {
+          top.appendChild(node('span', 'baf-cand-badge', '首选'));
         }
         card.appendChild(top);
         if (item.reason) card.appendChild(node('span', 'baf-cand-reason', item.reason));
@@ -170,7 +172,20 @@
         info.appendChild(note(`${item.folderTitle} · 把握 ${Math.round(item.confidence * 100)}%${count}`));
       }
       info.addEventListener('toggle', () => place());
-      show('AI 推荐', [...cards, info], [button('换个收藏夹', more)]);
+      show('AI 推荐', [...cards, info], [changeFolder(more)]);
+    }
+
+    function alreadySaved(title, more) {
+      show('AI 收藏', [note(`已经在「${title}」里了，其他收藏位置没有变化。`)], [changeFolder(more)]);
+    }
+
+    function changeFolder(more) {
+      const change = button('换个收藏夹', more);
+      change.classList.add('baf-change-folder');
+      change.insertAdjacentHTML('afterbegin',
+        '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true">' +
+        '<circle cx="7" cy="7" r="4.5"/><path d="m10.5 10.5 3 3"/></svg>');
+      return change;
     }
 
     function picker({ folders, select, back, retry, suggestion, hint, onPick }) {
@@ -237,7 +252,7 @@
         [copy, action, button('返回', back)]);
     }
 
-    return { active, place, close, progress, error, success, reminder, recommend, picker, chooseMode };
+    return { active, place, close, progress, error, success, alreadySaved, reminder, recommend, picker, chooseMode };
   }
 
   globalThis.BAF = globalThis.BAF || {};

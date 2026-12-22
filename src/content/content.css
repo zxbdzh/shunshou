@@ -6,7 +6,9 @@
   justify-content: center;
   flex: none;
   gap: 3px;
-  margin: 0 12px 0 4px;
+  /* 收藏数很短时，原控件的透明尾部不能盖住本按钮的点击区。 */
+  position: relative;
+  margin: 0;
   padding: 4px 8px;
   min-height: 30px;
   border: 1px solid transparent;
@@ -30,12 +32,17 @@
   margin: 0 6px;
 }
 
+@media (max-width: 620px) {
+  .baf-entry:not([data-player]) { padding-inline: 5px; }
+  .baf-entry:not([data-player]) svg { display: none; }
+}
+
 /* 位置按按钮和可见窗口计算，避免播放器或网页全屏裁掉弹窗。 */
 .baf-panel {
   position: fixed;
   box-sizing: border-box;
   z-index: 2147483647;
-  width: min(340px, calc(100vw - 16px));
+  width: min(340px, calc(100% - 16px));
   text-align: left;
   overflow-wrap: anywhere;
   pointer-events: auto;
@@ -44,17 +51,15 @@
   max-height: calc(100vh - 16px);
   display: flex;
   flex-direction: column;
-  background: var(--baf-glass-tint);
-  -webkit-backdrop-filter: var(--baf-glass-filter);
-  backdrop-filter: var(--baf-glass-filter);
+  background: var(--baf-surface);
   color: var(--baf-text);
-  border: 1px solid var(--baf-glass-edge);
-  border-radius: var(--baf-r-glass);
-  box-shadow: var(--baf-glass-rim), var(--baf-glass-shadow);
+  border: 1px solid var(--baf-line);
+  border-radius: var(--baf-r-lg);
+  box-shadow: var(--baf-shadow-pop);
   font: 13px/1.6 var(--baf-font);
-  /* 长出动画的起点由 panel.js 写进 --baf-origin（朝下是按钮右端，朝上是按钮左端） */
+  /* 从靠近入口的一侧展开，全屏时从中心展开。 */
   transform-origin: var(--baf-origin, 50% 0);
-  animation: baf-pop var(--baf-dur-spring) var(--baf-spring) both;
+  animation: baf-pop var(--baf-dur-fast) var(--baf-ease) both;
 }
 
 /* 面板本身只用来接住焦点，焦点环留给里面的控件 */
@@ -65,24 +70,8 @@
 @keyframes baf-pop {
   from {
     opacity: 0;
-    transform: scale(.84);
+    transform: scale(.98);
   }
-}
-
-/* 保持与弹窗一致的指针高光。 */
-.baf-panel::before {
-  content: '';
-  position: absolute;
-  inset: 0;
-  border-radius: inherit;
-  pointer-events: none;
-  background: radial-gradient(200px circle at var(--baf-gx, 50%) var(--baf-gy, 0%), var(--baf-glass-glow), transparent 70%);
-  opacity: 0;
-  transition: opacity .25s ease;
-}
-
-.baf-panel:hover::before {
-  opacity: 1;
 }
 
 .baf-panel-head {
@@ -90,10 +79,17 @@
   display: flex;
   justify-content: space-between;
   align-items: center;
-  gap: 6px;
-  padding: 10px 10px 0 14px;
+  gap: 8px;
+  padding: 10px 10px 0 16px;
   color: var(--baf-text);
-  font-size: 14px;
+  font-size: 15px;
+}
+
+.baf-panel button svg {
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.5;
+  stroke-linecap: round;
 }
 
 .baf-panel-close {
@@ -104,14 +100,13 @@
   border: 0;
   border-radius: var(--baf-r-sm);
   background: transparent;
-  color: var(--baf-faint);
-  font-size: 18px;
-  line-height: 1;
+  color: var(--baf-muted);
+  padding: 0;
   cursor: pointer;
   transition: background .15s ease, color .15s ease, transform .2s var(--baf-spring);
 }
 .baf-panel-close:hover {
-  background: var(--baf-glass-row-hover);
+  background: var(--baf-ground);
   color: var(--baf-text);
 }
 
@@ -123,19 +118,19 @@
   flex: 1;
   min-height: 0;
   overflow: auto;
-  padding: 8px 12px 12px;
+  padding: 8px 12px 6px;
 }
-
+.baf-panel-body:has(+ .baf-panel-foot:empty) { padding-bottom: 12px; }
 
 /* 状态切换（加载 → 候选 → 成功或失败）时，新内容轻微上浮淡入 */
 .baf-panel-body > * {
-  animation: baf-swap var(--baf-dur) var(--baf-spring) both;
+  animation: baf-swap var(--baf-dur-fast) var(--baf-ease) both;
 }
 
 @keyframes baf-swap {
   from {
     opacity: 0;
-    transform: translateY(6px);
+    transform: translateY(3px);
   }
 }
 
@@ -143,7 +138,7 @@
   flex: none;
   display: flex;
   gap: 8px;
-  padding: 0 12px 12px;
+  padding: 6px 12px 12px;
 }
 
 .baf-panel-foot:empty {
@@ -153,6 +148,17 @@
 .baf-panel-foot .baf-btn {
   flex: 1;
 }
+
+.baf-btn.baf-change-folder {
+  display: flex;
+  justify-content: center;
+  align-items: center;
+  gap: 6px;
+  min-height: 36px;
+  color: var(--baf-brand-text);
+  font-weight: 600;
+}
+.baf-btn.baf-change-folder:hover { background: var(--baf-brand-soft); }
 
 .baf-panel-note { color: var(--baf-muted); }
 .baf-panel-error { color: var(--baf-danger); }
@@ -210,7 +216,7 @@
   cursor: pointer;
   overflow-wrap: anywhere;
 }
-.baf-folder:hover { background: var(--baf-glass-row-hover); }
+.baf-folder:enabled:hover { background: var(--baf-ground); }
 .baf-panel button:disabled { cursor: default; color: var(--baf-muted); }
 .baf-panel button { font-family: var(--baf-font); }
 
@@ -219,11 +225,11 @@
   box-sizing: border-box;
   display: block;
   width: 100%;
-  padding: 8px 10px;
+  padding: 8px 12px;
   margin: 0 0 8px;
   border: 1px solid var(--baf-line);
   border-radius: var(--baf-r-sm);
-  background: var(--baf-glass-row);
+  background: var(--baf-surface);
   color: var(--baf-text);
   font: inherit;
   text-align: left;
@@ -237,19 +243,28 @@ button.baf-cand {
     transform .25s var(--baf-spring);
 }
 
-button.baf-cand:hover {
-  border-color: var(--baf-brand);
-  background: var(--baf-glass-row-hover);
+.baf-cand:enabled:hover {
+  border-color: var(--baf-brand-text);
+  background: var(--baf-ground);
 }
 
-button.baf-cand:active {
-  transform: scale(.97);
+button.baf-cand:enabled:active {
+  transform: scale(.98);
 }
 
-/* 首选：边框用主色，和其余候选区分开 */
-.baf-cand.best {
+/* 首选只是建议，不冒充已勾选或已收藏。 */
+.baf-cand.best:enabled {
   border-color: var(--baf-brand);
   background: var(--baf-brand-soft);
+}
+.baf-cand.best:enabled:hover {
+  border-color: var(--baf-brand-text);
+  background: var(--baf-brand-soft);
+}
+.baf-cand.best:enabled .baf-cand-title { color: var(--baf-brand-text); }
+.baf-cand.best:enabled .baf-cand-badge {
+  background: var(--baf-brand-text);
+  color: var(--baf-brand-ink);
 }
 
 .baf-cand-top {
@@ -261,13 +276,15 @@ button.baf-cand:active {
 .baf-cand-title {
   flex: 1;
   min-width: 0;
+  font-size: 14px;
   font-weight: 600;
 }
 
 .baf-cand-badge {
   flex: none;
   padding: 0 6px;
-  border-radius: var(--baf-r-sm);
+  border-radius: 4px;
+  font-size: 11px;
   background: var(--baf-brand-soft);
   color: var(--baf-brand-text);
   font-weight: 600;
@@ -297,11 +314,11 @@ button.baf-cand:active {
 
 .baf-btn {
   box-sizing: border-box;
-  min-height: 30px;
+  min-height: 32px;
   padding: 4px 14px;
   border: 1px solid var(--baf-line);
   border-radius: var(--baf-r-sm);
-  background: var(--baf-glass-row);
+  background: var(--baf-ground);
   color: var(--baf-text);
   font: inherit;
   cursor: pointer;
@@ -352,7 +369,6 @@ button.baf-cand:active {
 /* 系统开了「减少动态效果」：状态照常切换，只是不再移动和循环 */
 @media (prefers-reduced-motion: reduce) {
   .baf-panel,
-  .baf-panel::before,
   .baf-panel-body > *,
   .baf-panel-close,
   .baf-loading::before,

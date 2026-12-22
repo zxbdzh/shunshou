@@ -14,6 +14,7 @@ function session({ saved = [], auto = false, answer, pause = true } = {}) {
     autoFavorite: auto, confidenceThreshold: 0.8, pauseOnFullscreenChoice: pause };
   const panel = {
     progress() {}, success() {}, error(text) { state.error = text; },
+    alreadySaved(title, more) { state.existing = { title, more }; },
     recommend(options) { state.cards = options; }, picker(options) { state.picker = options; },
     reminder(title, open) { state.open = open; },
     chooseMode(target, originals, save) { state.decision = { target, originals, save }; }
@@ -60,7 +61,12 @@ test('已经收藏时即使开了自动收藏也要问，移动只动指定的�
   assert.equal(s.writes[0].from.id, 3);
   const found = session({ saved: [2, 3], auto: true });
   await found.run();
-  assert.match(found.error, /已收藏到「早餐」/);
+  assert.equal(found.error, undefined);
+  assert.equal(found.existing.title, '早餐');
+  assert.equal(found.choosing, false);
+  found.existing.more();
+  assert.equal(found.choosing, true);
+  assert.equal(found.picker.folders.length, 3);
   assert.equal(found.writes.length, 0);
 });
 

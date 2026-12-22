@@ -176,11 +176,7 @@
         return pick({ suggestion, hint: suggestion ? '' : 'AI 没找到合适的收藏夹，请自己选一个。', retry: suggest });
       }
       if (!originals.length && !BAF.decision.needsConfirm(top, settings)) return save(top, 'add');
-      if (alreadySaved) {
-        return show().error('已收藏到「' + top.folderTitle + '」，其他收藏位置没有变化。', [
-          { label: '换个收藏夹', onClick: () => { pause(); pick(); } }
-        ]);
-      }
+      if (alreadySaved) return show().alreadySaved(top.folderTitle, () => { pause(); pick(); });
       cards();
     }
 

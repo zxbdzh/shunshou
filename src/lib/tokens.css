@@ -40,7 +40,6 @@
   --baf-glass-shadow: 0 20px 50px rgba(20, 30, 50, .2), 0 2px 8px rgba(20, 30, 50, .08);
   --baf-glass-row: rgba(255, 255, 255, .42);       /* 玻璃上的行、按钮底 */
   --baf-glass-row-hover: rgba(255, 255, 255, .7);
-  --baf-glass-glow: rgba(255, 255, 255, .35);      /* 指针高光 */
   --baf-glass-muted: #4a4f57;                       /* 玻璃上的次要文字，比普通次要色深一档 */
   --baf-glass-brand-text: #00597e;                  /* 玻璃上的蓝色、成功、失败文字都要更深才读得清 */
   --baf-glass-ok: #12602a;
@@ -88,7 +87,6 @@
     --baf-glass-shadow: 0 20px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
     --baf-glass-row: rgba(255, 255, 255, .07);
     --baf-glass-row-hover: rgba(255, 255, 255, .14);
-    --baf-glass-glow: rgba(255, 255, 255, .1);
     --baf-glass-muted: #c4cad2;
     --baf-glass-brand-text: #5fd2fa;
     --baf-glass-ok: #7adca9;
@@ -123,7 +121,6 @@ html[dark],
   --baf-glass-shadow: 0 20px 50px rgba(0, 0, 0, .55), 0 2px 8px rgba(0, 0, 0, .35);
   --baf-glass-row: rgba(255, 255, 255, .07);
   --baf-glass-row-hover: rgba(255, 255, 255, .14);
-  --baf-glass-glow: rgba(255, 255, 255, .1);
   --baf-glass-muted: #c4cad2;
   --baf-glass-brand-text: #5fd2fa;
   --baf-glass-ok: #7adca9;
@@ -157,7 +154,7 @@ html[dark],
 }
 
 
-/* 玻璃表面：把文字色换成玻璃那档，底下压着纯黑或纯白也 ≥ 4.5:1。
+/* 玻璃表面和视频面板共用高对比文字，深、浅色下都要读得清。
    新增玻璃表面时把选择器加进来，test/glass.test.js 会核。 */
 .baf-panel,
 .baf-wn-overlay,
