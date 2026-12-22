@@ -22,6 +22,14 @@ test('弹窗只恢复自己暂停的视频，成功和关闭都触发也只恢�
   assert.equal(pauseForChoice(player(true), () => true), null);
 });
 
+test('重试后立即再次暂停，上一轮续播的延迟通知不应取消新一轮续播', () => {
+  const video = player();
+  pauseForChoice(video, () => true)();
+  const finish = pauseForChoice(video, () => true);
+  video.dispatchEvent(new Event('play'));
+  finish();
+  assert.equal(video.plays, 2);
+});
 test('播放后再次暂停、拖动进度或切到下一条时，旧弹窗不抢播放权', () => {
   for (const action of ['play', 'seeking', 'emptied', 'loadstart', 'ended', 'detach', 'replace', 'next']) {
     const video = player();

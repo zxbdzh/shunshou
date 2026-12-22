@@ -17,13 +17,19 @@
       root?.querySelector('.bpx-player-control-bottom, .bilibili-player-video-control-bottom');
   }
 
+  // play 事件异步送达。重试立即返回时，上一轮续播的通知可能落在新一轮暂停后。
+  const resumedByUs = new WeakSet();
+  const markResume = event => resumedByUs.add(event);
   // 只接管本次暂停。用户接手、换源或切换分 P 后，关闭弹窗不能替他点播放。
   function pauseForChoice(video, sameVideo) {
     if (!video || video.paused !== false || video.ended || typeof video.pause !== 'function') return null;
     const src = video.currentSrc;
     const listener = new AbortController();
     const release = () => listener.abort();
-    for (const name of ['play', 'seeking', 'emptied', 'loadstart', 'ended']) {
+    video.addEventListener('play', event => {
+      if (!resumedByUs.has(event)) release();
+    }, { signal: listener.signal });
+    for (const name of ['seeking', 'emptied', 'loadstart', 'ended']) {
       video.addEventListener(name, release, { signal: listener.signal });
     }
     video.pause();
@@ -32,7 +38,8 @@
       release();
       if (!video.isConnected || !video.paused || video.ended || src !== video.currentSrc || !sameVideo()) return;
       // 浏览器可能不允许脚本恢复播放，保留播放器的原生继续按钮。
-      video.play()?.catch(() => {});
+      video.addEventListener('play', markResume, { once: true });
+      video.play()?.catch(() => video.removeEventListener('play', markResume));
     };
   }
 
