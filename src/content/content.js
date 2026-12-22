@@ -266,6 +266,7 @@
               await BAF.api.moveResource({ aid, addMediaIds: [createdFolderId] });
               const entry = await BAF.history.add({
                 type: 'favorite',
+                mid: nav.mid,
                 aid,
                 videoTitle: video.title,
                 folderId: createdFolderId,
@@ -301,6 +302,7 @@
     const record = item =>
       BAF.history.add({
         type: 'favorite',
+        mid: nav.mid,
         aid,
         videoTitle: video.title,
         folderId: item.folderId,
@@ -495,6 +497,7 @@
             });
             return BAF.history.add({
               type: 'move',
+              mid: nav.mid,
               aid,
               videoTitle: video.title,
               folderId: item.folderId,

@@ -49,6 +49,17 @@ test('最多保留 200 条，旧的被挤出', async () => {
   assert.equal(list.at(-1).videoTitle, 'v204');
 });
 
+test('恢复中断时重复记录同一操作不会留下两条可撤销记录', async () => {
+  const history = loadHistory();
+  const op = { id: 'batch:123:1', type: 'move', aid: 1, folderId: 2, fromFolderId: 3 };
+  await history.add(op);
+  await history.markUndone(op.id);
+  await history.add(op);
+  const list = await history.list();
+  assert.equal(list.length, 1);
+  assert.equal(list[0].undone, true);
+});
+
 test('标记撤销后该条 undone 为 true，其余不变', async () => {
   const history = loadHistory();
   const a = await history.add({ type: 'favorite', videoTitle: 'a' });

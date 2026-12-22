@@ -74,6 +74,12 @@ test('412 一直不解除时最终报错，不会无限重试', async () => {
   assert.equal(calls.length, 3); // 首次 + 两次退避重试
 });
 
+test('写操作遇到 412 不重发，交给调用方核对结果', async () => {
+  const { api, calls } = loadApi({responses: [{status: 412, json: async () => ({code: -412})}]});
+  await assert.rejects(api.createFolder({title: '旅行'}));
+  assert.equal(calls.length, 1);
+});
+
 test('移动收藏使用 POST 并带 csrf 与目标/原收藏夹', async () => {
   const { api, calls } = loadApi();
   await api.moveResource({ aid: 123, addMediaIds: [10], delMediaIds: [20] });

@@ -34,7 +34,8 @@
     }
 
     let res = await fetch(API + path, options);
-    for (let i = 0; i < RETRY_DELAYS.length && res.status === 412; i++) {
+    // 写请求的结果可能不明；不能靠补发来确认，尤其是创建收藏夹。
+    for (let i = 0; method === 'GET' && i < RETRY_DELAYS.length && res.status === 412; i++) {
       await new Promise(resolve => setTimeout(resolve, RETRY_DELAYS[i]));
       res = await fetch(API + path, options);
     }
