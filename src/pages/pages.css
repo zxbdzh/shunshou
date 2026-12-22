@@ -336,24 +336,8 @@ a:focus-visible,
 }
 #batch-status { margin: 10px 0 0; min-height: 21px; }
 
-.table-wrap { overflow-x: auto; }
-table { width: 100%; border-collapse: collapse; font-size: 13px; }
-th, td { text-align: left; padding: 9px 10px; border-bottom: 1px solid var(--baf-line); vertical-align: top; }
-th { font-weight: 600; color: var(--baf-muted); white-space: nowrap; }
-tbody tr:last-child td { border-bottom: 0; }
-tbody tr { transition: background .15s ease; }
-tbody tr:hover { background: var(--baf-ground); }
-td.c-title { max-width: 300px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
-td.c-folder { white-space: nowrap; }
-td.c-conf { white-space: nowrap; font-variant-numeric: tabular-nums; }
-td.c-reason { color: var(--baf-muted); }
-td.c-reason.err { color: var(--baf-danger); }
-td.c-reason.done { color: var(--baf-ok); }
 input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--baf-brand-text); cursor: pointer; }
 input[type=checkbox]:focus-visible { outline: 2px solid var(--baf-brand-text); outline-offset: 2px; }
-
-.report-head { display: flex; align-items: center; gap: 12px; margin-bottom: 8px; }
-.report-head span { flex: 1; color: var(--baf-muted); font-size: 13px; }
 
 .hist { list-style: none; margin: 0; padding: 0; }
 .hist[hidden] { display: none; }

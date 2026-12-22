@@ -1,26 +1,57 @@
-// 管理页：批量整理收藏夹 + 展示操作历史并支持撤销。
+// 整理页只在用户主动操作时分类或写入；打开草稿时至多只读核对上次中断的那条。
 (function () {
-  const BILI_ANY = 'https://www.bilibili.com/*';
-
-  const listEl = document.getElementById('list');
-  const emptyEl = document.getElementById('empty');
-  const historyStatusEl = document.getElementById('history-status');
-  const folderEl = document.getElementById('folder');
-  const scanBtn = document.getElementById('scan');
-  const applyBtn = document.getElementById('apply');
-  const stopBtn = document.getElementById('stop');
-  const batchStatusEl = document.getElementById('batch-status');
-  const reportEl = document.getElementById('report');
-  const reportSummaryEl = document.getElementById('report-summary');
-  const reportBodyEl = document.getElementById('report-body');
-
-  const barEl = document.getElementById('batch-bar');
+  const $ = id => document.getElementById(id);
+  const org = BAF.organizer;
+  const same = (a, b) => String(a) === String(b);
+  const folderEl = $('folder');
+  const historyStatusEl = $('history-status');
+  const barEl = $('batch-bar');
   const barFill = barEl.firstElementChild;
-  const checkAllEl = document.getElementById('checkAll');
-
+  const stopped = () => stopRequested;
+  const source = () => folders.find(f => same(f.id, folderEl.value));
+  let mid, draft, busy, stopRequested, saveError;
+  let loadedFolderId;
   let folders = [];
-  let rows = [];
-  let stopRequested = false;
+  let lastBatch = [];
+  let saving = Promise.resolve();
+  let reset = true;
+
+  function element(tag, text, className) {
+    const el = document.createElement(tag);
+    if (text) el.textContent = text;
+    if (className) el.className = className;
+    return el;
+  }
+
+  function button(label, click, style = '') {
+    const el = element('button', label, 'btn ' + style);
+    el.type = 'button';
+    el.onclick = click;
+    return el;
+  }
+
+  function confirmAction(title, message, action, details = []) {
+    const dialog = element('dialog', '', 'confirm-action');
+    const heading = element('h2', title);
+    heading.id = 'confirm-title';
+    dialog.setAttribute('aria-labelledby', heading.id);
+    const cancel = button('取消', () => dialog.close());
+    cancel.autofocus = true;
+    const ok = button(action, () => dialog.close('ok'), 'primary');
+    const actions = element('footer');
+    actions.append(cancel, ok);
+    const body = element('div', '', 'confirm-body');
+    body.append(element('p', message), ...details);
+    dialog.append(heading, body, actions);
+    document.body.append(dialog);
+    return new Promise(resolve => {
+      dialog.onclose = () => {
+        dialog.remove();
+        resolve(dialog.returnValue === 'ok');
+      };
+      dialog.showModal();
+    });
+  }
 
   function setStatus(el, text, kind) {
     el.textContent = text;
@@ -44,416 +75,543 @@
     return `${d.getMonth() + 1}-${pad(d.getDate())} ${pad(d.getHours())}:${pad(d.getMinutes())}`;
   }
 
-  function waitForTabComplete(tabId) {
-    return new Promise((resolve, reject) => {
-      const timer = setTimeout(() => {
-        chrome.tabs.onUpdated.removeListener(onUpdated);
-        reject(new Error('打开 B 站页面超时'));
-      }, 15000);
-      function onUpdated(id, info) {
-        if (id === tabId && info.status === 'complete') {
-          clearTimeout(timer);
-          chrome.tabs.onUpdated.removeListener(onUpdated);
-          resolve();
-        }
-      }
-      chrome.tabs.onUpdated.addListener(onUpdated);
-    });
-  }
+  const status = (message, kind) => setStatus($('batch-status'), message, kind);
 
-  // 新开的后台标签要等 content script 注入完成，否则写请求会静默丢失
-  async function waitForBridge(tabId, timeoutMs = 10000) {
-    const start = Date.now();
-    while (Date.now() - start < timeoutMs) {
-      try {
-        const res = await chrome.tabs.sendMessage(tabId, { type: 'baf:ping' });
-        if (res && res.ok) return true;
-      } catch {
-        // 还没注入，继续等
-      }
-      await BAF.rateLimit.delay(300);
-    }
-    return false;
-  }
-
-  // 所有 B 站接口都在页面上下文里执行（写接口要 Cookie 和 referer）。
-  // 依次尝试已打开的 B 站页面；扩展更新前打开的旧标签没有内容脚本，跳过它。
-  async function withBiliTab(fn) {
-    const tabs = await chrome.tabs.query({ url: BILI_ANY });
-    for (const tab of tabs) {
-      try {
-        return await fn(tab);
-      } catch (error) {
-        if (!/Receiving end does not exist|Could not establish connection/i.test(error.message || '')) {
-          throw error;
-        }
-      }
-    }
-
-    const created = await chrome.tabs.create({ url: 'https://www.bilibili.com/', active: false });
+  // 消息通道可能随标签页一起挂起；超时只停止等待，不重发。
+  async function within(request, ms) {
+    let timer;
     try {
-      await waitForTabComplete(created.id);
-      if (!(await waitForBridge(created.id))) throw new Error('B 站页面没有准备好，稍后再试');
-      return await fn(created);
+      return await Promise.race([request, new Promise((_, reject) => {
+        timer = setTimeout(() => reject(new Error('等待响应超时，请稍后核对。')), ms);
+      })]);
     } finally {
-      chrome.tabs.remove(created.id);
+      clearTimeout(timer);
+    }
+  }
+  // 只在分配标签时尝试其他宿主；任务一旦开始，绝不因断线重放整段写入。
+  async function connected(id) {
+    try {
+      return (await within(chrome.tabs.sendMessage(id, { type: 'baf:ping' }), 1000))?.organizer === true;
+    } catch {
+      return false;
     }
   }
 
-  // content script 在 document_idle 注入，刚打开的页面可能还没准备好，连接失败时短暂重试。
-  async function sendToTab(tab, message) {
-    let lastError = null;
-    for (let attempt = 0; attempt < 5; attempt++) {
-      try {
-        const res = await chrome.tabs.sendMessage(tab.id, message);
-        if (res) return res;
-        lastError = new Error('B 站页面没有响应');
-      } catch (error) {
-        // 业务错误直接抛出；只有连接失败（页面还没注入）才重试
-        if (error.message && !/Receiving end does not exist|Could not establish connection/i.test(error.message)) {
-          throw error;
-        }
-        lastError = error;
+  function client(tab) {
+    async function call(method, ...args) {
+      const response = await within(chrome.tabs.sendMessage(tab.id, { type: 'baf:api', method, args }), 20000);
+      if (!response?.ok) throw Object.assign(new Error(response?.error || 'B 站页面没有响应'), { code: response?.code });
+      return response.data;
+    }
+    return {
+      getNav: () => call('getNav'),
+      listFolders: (owner, aid) => call('listFolders', owner, aid),
+      read: (folderId, page) => call('listFolderContent', folderId, page, 20),
+      moveResource: payload => call('moveResource', payload),
+      createFolder: title => call('createFolder', { mid, title, privacy: 1 })
+    };
+  }
+
+  async function withBili(fn) {
+    const tabs = await chrome.tabs.query({ url: 'https://www.bilibili.com/*' });
+    for (const tab of tabs) {
+      if (await connected(tab.id)) return fn(client(tab));
+    }
+    const tab = await chrome.tabs.create({ url: 'https://www.bilibili.com/', active: false });
+    try {
+      const deadline = Date.now() + 15000;
+      while (Date.now() < deadline) {
+        if (await connected(tab.id)) return await fn(client(tab));
+        await BAF.rateLimit.delay(300);
       }
-      await BAF.rateLimit.delay(400);
+      throw new Error('连接 B 站超时，请刷新 B 站页面后重试。');
+    } finally {
+      await chrome.tabs.remove(tab.id).catch(() => {});
     }
-    throw lastError || new Error('B 站页面没有响应');
   }
 
-  async function callBili(tab, method, args) {
-    const res = await sendToTab(tab, { type: 'baf:api', method, args });
-    if (!res.ok) throw new Error(res.error || 'B 站接口调用失败');
-    return res.data;
+  async function account(api) {
+    const nav = await api.getNav();
+    if (!nav?.mid || nav.isLogin === false) throw new Error('请先登录 B 站，再刷新整理页。');
+    if (mid && !same(mid, nav.mid)) throw new Error('账号已切换，请刷新整理页。');
+    return nav.mid;
   }
 
-  // ---------- 操作历史 ----------
-
-  async function runUndo(item) {
-    await withBiliTab(async tab => {
-      const msg = { type: 'baf:undo', aid: item.aid, folderId: item.folderId };
-      if (item.type === 'move' && item.fromFolderId) msg.backFolderId = item.fromFolderId;
-      const res = await sendToTab(tab, msg);
-      if (!res.ok) throw new Error(res.error || 'B 站没有返回成功');
-    });
-  }
-
-  function buildHistoryRow(item) {
-    const li = document.createElement('li');
-    const meta = document.createElement('div');
-    meta.className = 'meta';
-
-    const title = document.createElement('div');
-    title.className = 'title';
-    title.textContent = item.videoTitle || '（未记录标题）';
-
-    const sub = document.createElement('div');
-    sub.className = 'sub';
-    const conf = typeof item.confidence === 'number' ? ` · 把握 ${Math.round(item.confidence * 100)}%` : '';
-    const verb = item.type === 'move' ? '移动到' : '收藏到';
-    sub.textContent = `${fmtTime(item.at || 0)} ${verb}「${item.folderTitle || '未知收藏夹'}」${conf}`;
-
-    meta.append(title, sub);
-    li.appendChild(meta);
-
-    if (item.undone) {
-      const tag = document.createElement('span');
-      tag.className = 'tag done';
-      tag.textContent = '已撤销';
-      li.appendChild(tag);
-      return li;
-    }
-
-    if (!BAF.history.canUndo(item)) {
-      const tag = document.createElement('span');
-      tag.className = 'tag';
-      tag.textContent = '无法撤销';
-      li.appendChild(tag);
-      return li;
-    }
-
-    const btn = document.createElement('button');
-    btn.className = 'btn';
-    btn.type = 'button';
-    btn.textContent = '撤销';
-    btn.addEventListener('click', async () => {
-      btn.disabled = true;
-      btn.textContent = '撤销中…';
-      setStatus(historyStatusEl, '');
-      try {
-        await runUndo(item);
-        await BAF.history.markUndone(item.id);
-        setStatus(historyStatusEl, '已撤销，可以到 B 站确认。', 'ok');
-        await renderHistory();
-      } catch (error) {
-        setStatus(historyStatusEl, `撤销失败：${error.message}`, 'err');
-        btn.disabled = false;
-        btn.textContent = '撤销';
+  async function run(mode, job) {
+    if (busy) return;
+    busy = mode;
+    stopRequested = false;
+    const output = mode === 'undo' ? historyStatusEl : $('batch-status');
+    setStatus(output, '');
+    try {
+      render();
+      await saving;
+      if (saveError && mode !== 'discard') {
+        await org.save(draft);
+        saveError = null;
       }
+      if (mode !== 'load' && draft && !same(folderEl.value, draft.folderId)) {
+        throw new Error('当前收藏夹与草稿不一致，请重新选夹。');
+      }
+      await job();
+    } catch (error) {
+      if (mode === 'load') folderEl.value = loadedFolderId ?? '';
+      setStatus(output, error.message || '操作中断，请重新核对。', 'err');
+    } finally {
+      busy = '';
+      clearProgress();
+      render();
+      if (['load', 'apply', 'undo', 'recover'].includes(mode)) {
+        await renderHistory().catch(error => setStatus(historyStatusEl, error.message, 'err'));
+      }
+    }
+  }
+
+  // 连续勾选也保持落盘顺序，切夹或移动前等最后一笔完成。
+  function changed() {
+    const current = draft;
+    saving = saving.then(() => org.save(current)).then(() => { saveError = null; }, error => {
+      saveError = error;
+      status('草稿未保存，请检查本地存储空间。', 'err');
     });
-    li.appendChild(btn);
+    render();
+  }
+
+  const videoLabel = item => item.videoTitle || '未记录标题';
+  const folderLabel = item => item.folderTitle ? '「' + item.folderTitle + '」' : '目标收藏夹';
+
+  function renderHistoryRow(item) {
+    const li = element('li');
+    const meta = element('div', '', 'meta');
+    const from = item.fromFolderTitle ? '「' + item.fromFolderTitle + '」' : '原收藏夹';
+    const to = folderLabel(item);
+    const what = item.removeOnly ? '仅从' + from + '移出，保留' + to : item.type === 'move' ? from + ' → ' + to : '收藏到' + to;
+    meta.append(element('div', videoLabel(item), 'title'), element('div', fmtTime(item.at) + ' · ' + what, 'sub'));
+    li.append(meta);
+    if (item.undone) li.append(element('span', '已撤销', 'tag done'));
+    else if (item.undoClosed) li.append(element('span', '已结束核对', 'tag'));
+    else if (!item.mid || !BAF.history.canUndo(item)) li.append(element('span', item.mid ? '无法撤销' : '旧记录 · 账号未知', 'tag'));
+    else li.append(button(item.undoPending ? '核对撤销' : '撤销', () => run('undo', () => undo([item]))));
     return li;
   }
 
   async function renderHistory() {
-    const items = await BAF.history.list();
-    listEl.textContent = '';
-    const newestFirst = items.slice().reverse(); // 最新的排在最上面
-    emptyEl.hidden = newestFirst.length > 0;
-    listEl.hidden = newestFirst.length === 0;
-    for (const item of newestFirst) listEl.appendChild(buildHistoryRow(item));
+    const records = (await BAF.history.list()).filter(i => !i.mid || same(i.mid, mid)).reverse();
+    const batchId = records.find(i => i.batchId)?.batchId;
+    lastBatch = batchId ? records.filter(i => i.batchId === batchId && BAF.history.canUndo(i)) : [];
+    $('undo-batch').hidden = !lastBatch.length;
+    const pending = lastBatch.filter(i => i.undoPending).length;
+    $('undo-batch').textContent = pending ? '核对撤销（' + pending + '）' : '撤销最近一批（' + lastBatch.length + '）';
+    $('list').replaceChildren(...records.map(renderHistoryRow));
+    $('empty').hidden = !!records.length;
+    $('list').hidden = !records.length;
   }
 
-  // ---------- 批量整理 ----------
+  async function confirmClose(api, item, result) {
+    if (!result.canClose) return false;
+    const title = '「' + videoLabel(item) + '」';
+    const confirmed = result.unchanged
+      ? await confirmAction('确认上次操作没有生效？', title + '的收藏状态暂未变化，B 站也可能还在处理。请先到 B 站核实，取消可稍后再核对。', '我已核实，未生效')
+      : await confirmAction('结束这条核对？', title + result.reason + '结束后不记为成功，也不会重新发送。', '我已核实，结束核对');
+    // 用户可能去 B 站核实时换了账号，不能替原账号解除保护。
+    if (confirmed) await account(api);
+    return confirmed;
+  }
 
-  async function loadFolders() {
-    try {
-      folders = await withBiliTab(async tab => {
-        const nav = await callBili(tab, 'getNav', []);
-        if (!nav || !nav.mid) throw new Error('请先登录 B 站');
-        return callBili(tab, 'listFolders', [nav.mid]);
-      });
-      folderEl.textContent = '';
-      if (!folders.length) {
-        folderEl.appendChild(new Option('还没有收藏夹', ''));
-        setStatus(batchStatusEl, '账号下还没有收藏夹。');
+  async function undo(items) {
+    if (!items.length) return;
+    const pending = items.filter(i => i.undoPending);
+    // 有未核对的撤销，先只读核对，不在同一次点击中继续写。
+    if (pending.length) items = pending;
+    else {
+      const message = items[0].type === 'favorite' ? '从目标收藏夹移出，不影响其他夹。' :
+        '移回原夹。原本两边都有的只加回原夹，不删除任何收藏夹。';
+      const details = items.map(i => element('div', videoLabel(i) + ' · ' + folderLabel(i)));
+      if (!await confirmAction('撤销 ' + items.length + ' 条记录？', message, '确认撤销', details)) return;
+    }
+    let done = 0, reason = '';
+    await withBili(async api => {
+      const limit = BAF.rateLimit.createLimiter(800);
+      for (const item of items) {
+        setStatus(historyStatusEl, '正在核对 ' + videoLabel(item));
+        const result = await limit(() => BAF.transfer.undo(api, item));
+        if (result.state !== 'done') {
+          reason = result.reason;
+          if (item.undoPending && await confirmClose(api, item, result)) {
+            await BAF.history.setUndoState(item.id, result.unchanged ? 'failed' : 'closed');
+            reason = result.unchanged ? '已手动确认未撤销。需要撤销时请重新确认。' : '已结束核对，未记为撤销成功。';
+          }
+          break;
+        }
+        done++;
+        const row = draft?.rows.find(r => r.historyId === item.id);
+        if (row) {
+          Object.assign(row, { done: false, selected: false, manual: true, error: '已撤销' });
+          await org.save(draft);
+        }
+      }
+    });
+    setStatus(historyStatusEl, '已核对撤销 ' + done + ' 条。' + (reason || (pending.length ? '其余记录请重新确认。' : '')), reason ? 'err' : 'ok');
+  }
+
+  function operation(row, batchId) {
+    return {
+      id: batchId + ':' + row.aid, batchId, mid, type: 'move', aid: row.aid, videoTitle: row.title,
+      fromFolderId: draft.folderId, fromFolderTitle: source().title, ...row.target
+    };
+  }
+
+  async function apply() {
+    const batchId = crypto.randomUUID();
+    const selected = draft.rows.filter(org.pending);
+    const verified = [];
+    const details = [];
+    const limit = BAF.rateLimit.createLimiter(800);
+    await withBili(async api => {
+      for (const [i, row] of selected.entries()) {
+        if (stopped()) return;
+        status('核对原夹和目标夹 ' + (i + 1) + '/' + selected.length + '…');
+        setProgress(i, selected.length);
+        const op = operation(row, batchId);
+        const result = await limit(() => BAF.transfer.inspect(api, op));
+        row.duplicate = result.state === 'duplicate';
+        if (!row.duplicate && result.state !== 'ready') {
+          row.error = result.reason || '已不在原夹，未操作。';
+          row.selected = false;
+          row.manual = true;
+          await org.save(draft);
+          if (result.state === 'unknown') throw new Error(result.reason);
+          continue;
+        }
+        const line = element(row.duplicate ? 'label' : 'div', '', 'confirm-line');
+        const check = element('input');
+        if (row.duplicate) {
+          check.type = 'checkbox';
+          line.append(check);
+        }
+        line.append(element('span', row.title), element('strong', (row.duplicate ? '两边都有 · 仅移出原夹，保留' : '→ ') + '「' + op.folderTitle + '」'));
+        details.push(line);
+        verified.push({ row, op, check });
+      }
+      if (stopped()) return;
+      await org.save(draft);
+      if (!verified.length) throw new Error('没有可以移动的视频，请检查待判断项。');
+      const duplicates = verified.filter(x => x.row.duplicate).length;
+      const message = '从「' + source().title + '」移动 ' + (verified.length - duplicates) + ' 条，不影响其他夹。' +
+        (duplicates ? '另外 ' + duplicates + ' 条两边都有，只有单独勾选才移出原夹。' : '') +
+        (verified.length < selected.length ? '已跳过 ' + (selected.length - verified.length) + ' 条状态变化的视频。' : '');
+      if (!await confirmAction('确认本批去向', message, '确认执行', details)) {
+        status('已取消，未移动。');
         return;
       }
-      for (const folder of folders) {
-        folderEl.appendChild(new Option(`${folder.title}（${folder.media_count ?? 0}）`, String(folder.id)));
+      const queue = [];
+      for (const item of verified) {
+        if (item.row.duplicate && !item.check.checked) {
+          Object.assign(item.row, { selected: false, manual: true });
+          continue;
+        }
+        item.op.removeOnly = item.row.duplicate;
+        queue.push(item);
       }
-      folderEl.disabled = false;
-      scanBtn.disabled = false;
-    } catch (error) {
-      folderEl.textContent = '';
-      folderEl.appendChild(new Option('读取失败', ''));
-      setStatus(batchStatusEl, `读取收藏夹失败：${error.message}`, 'err');
-    }
-  }
-
-  function cell(text, className) {
-    const td = document.createElement('td');
-    if (className) td.className = className;
-    td.textContent = text;
-    return td;
-  }
-
-  function updateApplyState() {
-    const selected = rows.filter(row => row.selected && row.suggestion && row.aid).length;
-    const selectable = rows.filter(row => row.suggestion && row.aid && !row.done).length;
-    applyBtn.hidden = rows.length === 0;
-    applyBtn.disabled = selected === 0;
-    applyBtn.textContent = selected ? `执行勾选（${selected}）` : '执行勾选';
-    // 表头全选框：有建议且还没移动的才算可选，部分选中显示半选
-    checkAllEl.disabled = selectable === 0;
-    checkAllEl.checked = selectable > 0 && selected === selectable;
-    checkAllEl.indeterminate = selected > 0 && selected < selectable;
-  }
-
-  function renderReport(folder) {
-    reportBodyEl.textContent = '';
-    const withSuggestion = rows.filter(row => row.suggestion).length;
-    reportSummaryEl.textContent = `「${folder ? folder.title : ''}」共 ${rows.length} 条，${withSuggestion} 条有建议`;
-    reportEl.hidden = rows.length === 0;
-
-    rows.forEach(row => {
-      const tr = document.createElement('tr');
-
-      const checkCell = document.createElement('td');
-      const cb = document.createElement('input');
-      cb.type = 'checkbox';
-      cb.checked = row.selected;
-      cb.addEventListener('change', () => {
-        row.selected = cb.checked;
-        updateApplyState();
-      });
-      cb.disabled = !row.suggestion || row.done;
-      checkCell.appendChild(cb);
-      tr.appendChild(checkCell);
-
-      tr.appendChild(cell(row.title || '（无标题）', 'c-title'));
-      tr.appendChild(cell(row.suggestion ? row.suggestion.folderTitle : '—', 'c-folder'));
-      tr.appendChild(cell(row.suggestion ? `${Math.round(row.suggestion.confidence * 100)}%` : '—', 'c-conf'));
-      // 移动过的行不回到「等待执行」状态，理由栏直接写结果
-      const reasonCell = cell('', 'c-reason');
-      if (row.error) {
-        if (row.failed) reasonCell.classList.add('err'); // 扫描阶段的说明（已在原夹、没有建议）保持灰色
-        reasonCell.textContent = row.error;
-      } else if (row.done) {
-        reasonCell.classList.add('done');
-        reasonCell.textContent = '已移动';
-      } else {
-        reasonCell.textContent = (row.suggestion && row.suggestion.reason) || '';
+      await org.save(draft);
+      let done = 0, reason = '';
+      for (const [i, {row, op}] of queue.entries()) {
+        if (stopped()) break;
+        status('正在移动并核对 ' + (i + 1) + '/' + queue.length + '…');
+        setProgress(i, queue.length);
+        const result = await limit(() => stopped() ? null : BAF.transfer.move(api, draft, row, op));
+        if (!result) break;
+        render();
+        if (result.state === 'done') done++;
+        else {
+          reason = result.reason;
+          break;
+        }
       }
-      tr.appendChild(reasonCell);
-      reportBodyEl.appendChild(tr);
+      status('已核对移动 ' + done + ' 条。' + (reason || (stopped() ? '剩余项目需重新确认。' : '')), reason ? 'err' : 'ok');
     });
-    updateApplyState();
+    if (stopped()) status('已暂停，已完成的操作已保存，剩余项目需重新确认。');
+    reset = true;
+  }
+
+  async function recover(api) {
+    status('核对上次中断的操作…');
+    const result = await BAF.transfer.recover(api, draft);
+    if (busy === 'recover' && await confirmClose(api, draft.pending, result)) {
+      const row = draft.rows.find(r => r.aid === draft.pending.aid);
+      row.unknown = false;
+      row.error = result.unchanged ? '已手动确认未移动，请重新选择。' : '已结束核对，未记为移动成功。';
+      if (!result.unchanged) row.target = null;
+      delete draft.pending;
+      await org.save(draft);
+      return status(row.error);
+    }
+    status(result.state === 'done' ? '上次移动已生效。其余项目需重新确认。' : result.reason, draft.pending ? 'err' : '');
+  }
+
+  function setFolders(list, preferred) {
+    if (draft && !list.some(f => same(f.id, draft.folderId))) throw new Error('原收藏夹已不存在，请刷新整理页。');
+    folders = list;
+    folderEl.replaceChildren(...list.map(f => new Option(f.title + '（' + (f.media_count ?? 0) + '）', f.id)));
+    if (list.some(f => same(f.id, preferred))) folderEl.value = preferred;
+  }
+
+  async function loadDraft(api) {
+    const folder = source();
+    if (!folder) return status('账号下还没有收藏夹。');
+    // 读完新草稿再换掉旧草稿。切夹失败时选择器也要回到原夹。
+    const restored = await org.restore(mid, folder.id);
+    draft = restored;
+    loadedFolderId = folder.id;
+    reset = true;
+    if (!draft) return status('最近收藏的先整理，新收藏留到下一轮。');
+    $('size').value = draft.size;
+    $('threshold').value = Math.round(draft.threshold * 100);
+    // 已撤销记录可能来自另一个来源夹的历史区，不能继续显示为已移动。
+    const undone = new Set((await BAF.history.list()).filter(i => i.undone).map(i => i.id));
+    for (const row of draft.rows) {
+      if (row.done && undone.has(row.historyId)) Object.assign(row, { done: false, error: '已撤销' });
+    }
+    if (draft.pending) return recover(api);
+    status('已恢复本机草稿，未自动继续。');
+  }
+
+  async function load() {
+    await withBili(async api => {
+      mid = await account(api);
+      const list = await api.listFolders(mid);
+      await account(api);
+      setFolders(list, list.find(f => f.title === '默认收藏夹')?.id);
+      await loadDraft(api);
+    });
+  }
+
+  async function model(config, prompt) {
+    const reply = await within(chrome.runtime.sendMessage({ type: 'baf:classify', config, ...prompt }), 95000);
+    if (!reply?.ok) throw new Error(reply?.error || '模型请求失败');
+    return reply.text;
   }
 
   async function scan() {
-    const folderId = folderEl.value;
-    const folder = folders.find(f => String(f.id) === String(folderId));
-    stopRequested = false;
-    rows = [];
-    reportEl.hidden = true;
-    applyBtn.hidden = true;
-    scanBtn.disabled = true;
-    stopBtn.hidden = false;
-    setStatus(batchStatusEl, '读取收藏列表…');
-
-    try {
-      const settings = await BAF.storage.getSettings();
-      if (!settings.baseUrl || !settings.model) throw new Error('先在设置页填写模型接口和模型名');
-      const preferences = await BAF.storage.getPreferences();
-
-      const items = await withBiliTab(async tab => {
-        const all = [];
-        for (let page = 1; page <= 20; page++) {
-          if (stopRequested) break;
-          const data = await callBili(tab, 'listFolderContent', [folderId, page, 20]);
-          all.push(...data.items);
-          if (!data.hasMore || !data.items.length) break;
-        }
-        return all;
+    const settings = await BAF.storage.getSettings();
+    if (!settings.baseUrl || !settings.model) throw new Error('先在设置页填写模型接口和模型名。');
+    const folderId = source().id;
+    await withBili(async api => {
+      await account(api);
+      if (draft) return;
+      status('正在读取本轮清单…');
+      const limit = BAF.rateLimit.createLimiter(350);
+      const items = await org.snapshot(page => limit(() => api.read(folderId, page)), (count, total, verifying) => {
+        status(verifying ? '正在核对本轮清单顺序…' : '已读取 ' + count + ' 条视频，正在固定本轮清单…');
+        // 多页要读两遍，复核时接着走后半程，避免进度突然倒退。
+        setProgress((verifying ? total : 0) + count, 2 * total);
+      }, stopped);
+      if (!items?.length) return;
+      await account(api);
+      const created = org.start(mid, folderId, items, +$('threshold').value / 100, +$('size').value);
+      await org.save(created, true);
+      draft = created;
+    });
+    if (!draft) return status(stopped() ? '清单未读完，已停止。' : '这个收藏夹中没有可整理的视频。');
+    const preferences = await BAF.storage.getPreferences();
+    const items = org.remaining(draft);
+    const total = draft.rows.length + items.length;
+    status('正在分类，建议会逐条出现…');
+    await BAF.batch.buildReport(items, async video => {
+      const reply = await model(settings, {
+        system: BAF.classify.system(), user: BAF.classify.buildPrompt(video, folders, preferences)
       });
-      if (!items.length) {
-        setStatus(batchStatusEl, '这个收藏夹是空的。');
-        return;
+      const parsed = BAF.classify.extractJson(reply);
+      if (!Array.isArray(parsed?.suggestions) && !parsed?.folder && !parsed?.newFolder) throw new Error('无法识别模型结果');
+      const suggestions = BAF.classify.parseSuggestions(reply, folders);
+      if (!suggestions.length && (parsed.suggestions?.length || parsed.folder)) throw new Error('未能匹配已有收藏夹');
+      return suggestions;
+    }, {
+      folderId, threshold: draft.threshold, shouldStop: stopped,
+      onProgress: async ({row}) => {
+        draft.rows.push(row);
+        await org.save(draft);
+        status('正在分类 ' + draft.rows.length + '/' + total + '…');
+        setProgress(draft.rows.length, total);
+        render();
       }
-
-      rows = await BAF.batch.buildReport(
-        items,
-        async video => {
-          const response = await chrome.runtime.sendMessage({
-            type: 'baf:classify',
-            config: settings,
-            system: BAF.classify.system(),
-            user: BAF.classify.buildPrompt(video, folders, preferences)
-          });
-          if (!response || !response.ok) throw new Error((response && response.error) || '模型请求失败');
-          return BAF.classify.parseSuggestions(response.text, folders);
-        },
-        {
-          folderId: Number(folderId),
-          onProgress: p => {
-            setStatus(batchStatusEl, `分类中 ${p.done}/${p.total}…`);
-            setProgress(p.done, p.total);
-          },
-          shouldStop: () => stopRequested
+    });
+    reset = true;
+    if (stopped()) return status('已暂停，进度已保存。');
+    const unmatched = draft.rows.filter(r => r.unmatched && !r.manual);
+    if (!draft.grouped) {
+      // 发出前记下本批已请求，关页恢复也不重复产生归组费用。
+      draft.grouped = true;
+      await org.save(draft);
+      if (unmatched.length >= 3 && settings.allowNewFolder !== false) {
+        status('正在为没有合适去向的视频建议新夹…');
+        try {
+          const reply = await model(settings, org.groupPrompt(unmatched));
+          draft.groups = org.groupsFrom(reply, unmatched, folders);
+        } catch {
+          draft.groupError = '未获取到新夹建议，可手动选夹。';
         }
-      );
+        await org.save(draft);
+      }
+    }
+    status(draft.groupError || '分类完成。拿不准的先不勾选，最后再看；确定不移动的选「留在原夹」。');
+  }
 
-      renderReport(folder);
-      setStatus(batchStatusEl, stopRequested ? '已停止，报告只包含已分类的部分。' : '报告已生成，勾选后点「执行勾选」。');
-    } catch (error) {
-      setStatus(batchStatusEl, `扫描失败：${error.message}`, 'err');
-    } finally {
-      scanBtn.disabled = false;
-      stopBtn.hidden = true;
-      clearProgress();
+  function members(group) {
+    return draft.rows.filter(r => group.ids.includes(r.aid) && !r.target && !r.kept && !r.done);
+  }
+
+  function proposals() {
+    const host = $('proposals');
+    host.replaceChildren();
+    for (const group of draft?.groups || []) {
+      const rows = members(group);
+      if (rows.length < 3 || group.dismissed) continue;
+      const card = element('div', '', 'card proposal');
+      const head = element('div', '', 'proposal-head');
+      head.append(element('strong', '建议新建「' + group.title + '」 · ' + rows.length + ' 条'));
+      const skip = button('不建', () => { group.dismissed = true; changed(); });
+      const create = button(group.creating ? '核对新夹' : '查看并创建', () => run('create', () => createGroup(group)));
+      skip.disabled = create.disabled = !!busy || !!draft.pending;
+      head.append(skip, create);
+      card.append(head, element('div', rows.map(r => r.title).join('、'), 'hint'));
+      host.append(card);
     }
   }
 
-  async function applyMoves() {
-    const selected = rows.filter(row => row.selected && row.suggestion && row.aid);
-    if (!selected.length) return;
-    if (!confirm(`把 ${selected.length} 个视频移动到建议的收藏夹？`)) return;
-
-    stopRequested = false;
-    applyBtn.disabled = true;
-    scanBtn.disabled = true;
-    stopBtn.hidden = false;
-    setStatus(batchStatusEl, `开始移动 ${selected.length} 条…`);
-
-    try {
-      const folderId = folderEl.value;
-      const results = await withBiliTab(async tab => {
-        // 先确认 bridge 可用；否则 runMoves 会把连接错误当成单条失败吞掉，没法换标签重试
-        if (!(await waitForBridge(tab.id, 2000))) throw new Error('Receiving end does not exist');
-        return BAF.batch.runMoves(rows, payload => callBili(tab, 'moveResource', [payload]), {
-          onProgress: p => {
-            setStatus(batchStatusEl, `移动中 ${p.done}/${p.total}…`);
-            setProgress(p.done, p.total);
-          },
-          shouldStop: () => stopRequested
-        });
-      });
-
-      // B 站写接口成功后常会重渲染页面、吞掉 sendMessage 的响应，
-      // 所以不能拿返回值的 ok 当结果，重新拉原收藏夹按 aid 核对真实结果。
-      const remaining = await withBiliTab(async tab => {
-        const all = [];
-        for (let page = 1; page <= 20; page++) {
-          const data = await callBili(tab, 'listFolderContent', [folderId, page, 20]);
-          all.push(...data.items);
-          if (!data.hasMore || !data.items.length) break;
-        }
-        return all;
-      });
-      const remainingAids = new Set(remaining.map(item => String(item.id)));
-
-      const moved = results.filter(r => !remainingAids.has(String(r.aid)));
-      const failed = results.length - moved.length;
-      // 把失败原因写回报告行，否则界面只显示「失败 N 条」看不到原因
-      for (const result of results) {
-        if (!remainingAids.has(String(result.aid))) continue;
-        const row = rows.find(r => String(r.aid) === String(result.aid));
-        if (row) {
-          row.error = result.error || '移动失败，视频仍在原收藏夹';
-          row.failed = true; // 只有执行阶段的失败标红
-        }
-      }
-      // 每次成功移动都留痕，之后可以单条撤销；同时取消勾选，避免重复执行。
-      for (const result of moved) {
-        // runMoves 返回的是行的副本，状态要写回 rows 里的原行，否则取消勾选和「已移动」都不生效
-        const row = rows.find(r => String(r.aid) === String(result.aid));
-        if (!row) continue;
-        row.selected = false;
-        row.done = true;
-        await BAF.history.add({
-          type: 'move',
-          aid: row.aid,
-          videoTitle: row.title,
-          folderId: row.suggestion.folderId,
-          folderTitle: row.suggestion.folderTitle,
-          fromFolderId: row.fromFolderId,
-          confidence: row.suggestion.confidence
-        });
-      }
-      renderReport(folders.find(f => String(f.id) === String(folderEl.value)));
-
-      const suffix = failed ? `，失败 ${failed} 条` : '';
-      setStatus(
-        batchStatusEl,
-        `完成：移动 ${moved.length} 条${suffix}${stopRequested ? '（已提前停止）' : ''}`,
-        failed ? 'err' : 'ok'
-      );
-      await renderHistory();
-    } catch (error) {
-      setStatus(batchStatusEl, `执行失败：${error.message}`, 'err');
-    } finally {
-      applyBtn.disabled = false;
-      scanBtn.disabled = false;
-      stopBtn.hidden = true;
-      clearProgress();
-      updateApplyState();
+  async function createGroup(group) {
+    const rows = members(group);
+    if (rows.length < 3 || group.dismissed) return;
+    if (!group.creating) {
+      if ((await BAF.storage.getSettings()).allowNewFolder === false) throw new Error('设置中已关闭新建收藏夹。');
+      if (!await confirmAction('创建私密夹「' + group.title + '」？',
+        '创建后将勾选以下视频。确认移动前不会改动收藏，撤销也不会删除新夹。',
+        '创建私密夹', rows.map(row => element('div', row.title)))) return;
     }
+    await withBili(async api => {
+      await account(api);
+      let list = await api.listFolders(mid);
+      const matches = () => list.filter(f => f.title.trim() === group.title);
+      await account(api);
+      if (!group.creating && matches().length) {
+        setFolders(list, draft.folderId);
+        throw new Error('已有同名收藏夹，未新建。请直接改投。');
+      }
+      if (!group.creating) {
+        group.creating = true;
+        await org.save(draft);
+        try {
+          const created = await api.createFolder(group.title);
+          group.createdId = created?.id || created?.info?.id || null;
+        } catch {
+          // 可能只是回复丢失，仍读列表核对，禁止自动重发。
+        }
+        await org.save(draft);
+        await account(api);
+        list = await api.listFolders(mid);
+      }
+      const found = matches();
+      if (found.length !== 1 || (group.createdId && !same(found[0].id, group.createdId))) {
+        throw new Error('未能确认新夹，请先到 B 站查看；不会重复创建。');
+      }
+      const folder = found[0];
+      if (!group.createdId && !await confirmAction('使用「' + folder.title + '」？',
+        '上次未收到建夹结果，已找到同名收藏夹。请确认是你要的夹。', '使用这个夹')) return;
+      setFolders(list, draft.folderId);
+      for (const row of rows) {
+        row.target = { folderId: folder.id, folderTitle: folder.title };
+        Object.assign(row, { selected: true, manual: true, error: '' });
+      }
+      group.dismissed = true;
+      await org.save(draft);
+      status('已为 ' + rows.length + ' 条视频选好「' + folder.title + '」，确认后才移动。');
+    });
   }
 
-  scanBtn.addEventListener('click', scan);
-  applyBtn.addEventListener('click', applyMoves);
+  function render() {
+    const rows = draft?.rows || [];
+    const selected = rows.filter(org.pending).length;
+    const waiting = rows.filter(r => !r.done && !r.kept && !r.selected).length;
+    const scanning = busy === 'scan';
+    const blocked = !!busy || !!draft?.pending;
+    const complete = draft && (draft.reviewing || draft.grouped);
+    const more = draft && draft.cursor + rows.length < draft.items.length;
+    const later = (draft?.deferred.length || 0) + waiting;
+    const count = draft ? Math.min(draft.items.length, draft.cursor + rows.length) : 0;
+    $('progress-text').textContent = draft ? '本轮已分类 ' + count + ' / ' + draft.items.length +
+      (draft.reviewing ? ' · 暂存复审' : '') + (later ? ' · 待判断 ' + later : '') : '';
+    folderEl.disabled = !!busy || !folders.length;
+    $('size').disabled = blocked || !!(draft && !complete);
+    $('threshold').disabled = blocked;
+    $('scan').disabled = !!busy || !source();
+    $('scan').textContent = draft?.pending ? '核对上次移动' : draft ? '继续分类' : '开始整理';
+    $('scan').hidden = scanning || !!(complete && !draft.pending);
+    $('stop').hidden = !scanning && busy !== 'apply';
+    $('stop').disabled = !!stopRequested;
+    $('discard').hidden = !draft;
+    $('discard').disabled = blocked;
+    $('apply').hidden = !complete || !!draft?.pending;
+    $('apply').disabled = blocked || !selected;
+    $('apply').textContent = '核对并移动（' + selected + '）';
+    $('next').hidden = !complete;
+    $('next').disabled = blocked || !!selected || !!(draft?.reviewing && waiting === rows.length && !draft.deferred.length);
+    $('next').textContent = more ? '下一批' : later ? '复审暂存项' : '完成本轮';
+    $('undo-batch').disabled = blocked;
+    $('list').inert = blocked;
+    proposals();
+    BAF.review.render({ rows, folders, folderId: draft?.folderId, scanning, busy: blocked, reset, onChange: changed });
+    reset = false;
+  }
 
-  checkAllEl.addEventListener('change', () => {
-    for (const row of rows) {
-      if (row.suggestion && row.aid && !row.done) row.selected = checkAllEl.checked;
+  async function next() {
+    const mode = org.advance(draft, +$('size').value);
+    reset = true;
+    if (mode === 'finished') {
+      await org.discard(draft);
+      draft = null;
+      status('本轮已完成，草稿已清除。已移动的视频可在操作历史中撤销。', 'ok');
+      return;
     }
-    renderReport(folders.find(f => String(f.id) === String(folderEl.value)));
-  });
-  stopBtn.addEventListener('click', () => {
-    stopRequested = true;
-    setStatus(batchStatusEl, '正在停止，当前这一条完成后结束…');
-  });
+    org.setThreshold(draft, draft.threshold);
+    await org.save(draft);
+    if (mode === 'scan') return scan();
+    status('这是之前暂存的视频。选定去向或留在原夹，即可完成本轮。');
+  }
 
-  renderHistory().catch(error => setStatus(historyStatusEl, `读取记录失败：${error.message}`, 'err'));
-  loadFolders();
+  function init() {
+    folderEl.onchange = () => run('load', () => withBili(async api => {
+      await account(api);
+      await loadDraft(api);
+    }));
+    $('threshold').onchange = () => {
+      if (!draft) return;
+      org.setThreshold(draft, +$('threshold').value / 100);
+      changed();
+    };
+    $('scan').onclick = () => draft?.pending ? run('recover', () => withBili(recover)) : run('scan', scan);
+    $('apply').onclick = () => run('apply', apply);
+    $('stop').onclick = () => {
+      stopRequested = true;
+      $('stop').disabled = true;
+      status('完成正在处理的这一条后暂停…');
+    };
+    $('next').onclick = () => run('scan', next);
+    $('discard').onclick = () => run('discard', async () => {
+      if (!await confirmAction('丢弃本轮草稿？', '将清除当前夹的进度和未执行的选择，不会撤销已经完成的操作。', '丢弃草稿')) return;
+      await org.discard(draft);
+      draft = null;
+      saveError = null;
+      reset = true;
+      status('本轮草稿已丢弃。');
+    });
+    $('undo-batch').onclick = () => run('undo', () => undo(lastBatch));
+    return run('load', load);
+  }
+
+  // 同一扩展的多个管理页不能同时覆盖草稿或重复确认。页面关闭自动释放。
+  navigator.locks.request('baf-organizer', { ifAvailable: true }, async lock => {
+    if (!lock) return status('已有整理页打开，请先关闭它再刷新此页。', 'err');
+    await init();
+    await new Promise(resolve => window.addEventListener('pagehide', resolve, { once: true }));
+  }).catch(error => status(error.message, 'err'));
 })();

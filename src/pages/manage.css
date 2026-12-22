@@ -1,0 +1,288 @@
+/* 管理页专用样式：批量整理工具区 + 行审阅界面。
+   只在 <body class="page-manage"> 下生效，颜色、圆角全部取自 ../lib/tokens.css，深色跟随系统。 */
+
+.page-manage [hidden] { display: none !important; }
+
+/* ---------- 批量整理工具区 ---------- */
+
+/* 表单按「标签在上、控件在下」排，四项对齐同一基线，窄屏再折成两列 */
+.page-manage .toolbar {
+  display: grid;
+  grid-template-columns: minmax(200px, 1fr) 128px 128px auto;
+  gap: 10px 12px;
+  align-items: end;
+}
+
+.page-manage .ctl > span {
+  display: block;
+  margin-bottom: 4px;
+  font-size: 12px;
+  color: var(--baf-muted);
+}
+
+/* pages.css 里 .toolbar select 是「占满剩余宽度」的写法，这里按栅格列宽走 */
+.page-manage .toolbar .ctl select {
+  flex: none;
+  width: 100%;
+  min-width: 0;
+  max-width: none;
+}
+
+.page-manage .toolbar-actions { display: flex; gap: 8px; }
+.page-manage .toolbar-actions:not(:has(button:not([hidden]))) { display: none; }
+@media (min-width: 961px) {
+  .page-manage .toolbar:not(:has(button:not([hidden]))) { grid-template-columns: minmax(0, 1fr) 128px 128px; }
+}
+.page-manage .ctl { min-width: 0; }
+.page-manage .rv-body, .page-manage .rv-group-head { overflow-wrap: anywhere; }
+
+.page-manage .batch-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 12px;
+  margin-top: 12px;
+}
+
+.page-manage .progress-text { font-size: 13px; color: var(--baf-muted); }
+.page-manage .batch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+
+.page-manage #proposals:empty { display: none; }
+.page-manage #proposals:not(:empty) { margin-top: 12px; }
+.page-manage .proposal-head { display: flex; flex-wrap: wrap; align-items: center; gap: 8px; }
+.page-manage .proposal-head strong { flex: 1 1 180px; }
+.page-manage .proposal .hint { margin-top: 6px; color: var(--baf-muted); overflow-wrap: anywhere; }
+
+/* 长清单只滚动明细，标题和取消按钮始终可见。 */
+.page-manage .confirm-action {
+  width: min(580px, 92vw);
+  max-height: 85vh;
+  padding: 22px;
+  border: 0;
+  border-radius: var(--baf-r-lg);
+  background: var(--baf-surface);
+  color: var(--baf-text);
+  box-shadow: var(--baf-shadow-pop);
+  overflow-wrap: anywhere;
+}
+.page-manage .confirm-action[open] { display: flex; flex-direction: column; gap: 14px; }
+.page-manage .confirm-action::backdrop { background: rgba(12, 20, 30, .4); }
+.page-manage .confirm-action h2 { margin: 0; font-size: 17px; }
+.page-manage .confirm-body { overflow: auto; overscroll-behavior: contain; }
+.page-manage .confirm-body p { margin: 0; color: var(--baf-muted); }
+.page-manage .confirm-body > :not(p) { padding: 8px 0; }
+.page-manage .confirm-body > :nth-child(n+3) { border-top: 1px solid var(--baf-line); }
+.page-manage .confirm-line { display: flex; align-items: baseline; gap: 8px; }
+.page-manage .confirm-line span { flex: 1; }
+.page-manage .confirm-line strong { max-width: 48%; color: var(--baf-brand-text); }
+.page-manage label.confirm-line { cursor: pointer; }
+.page-manage .confirm-line input { margin: 0; flex: none; align-self: center; }
+.page-manage .confirm-action footer { display: flex; flex-wrap: wrap; justify-content: end; gap: 8px; }
+/* 报告卡片前面多了 #proposals，pages.css 的 .card + .card 接不上，间距在这里补 */
+.page-manage #report { margin-top: 12px; }
+
+.page-manage .hist-head { display: flex; align-items: center; gap: 12px; }
+.page-manage .hist-head > .status { flex: 1; min-width: 0; margin: 0; }
+.page-manage .hist-head:not(:has(button[hidden])) ~ .hist { margin-top: 12px; }
+.page-manage .hist .sub { overflow-wrap: anywhere; }
+
+/* ---------- 行审阅 ---------- */
+
+.page-manage .rv-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--baf-line);
+}
+
+.page-manage .rv-summary { flex: 1; min-width: 180px; font-size: 13px; color: var(--baf-muted); }
+
+/* 查看方式：分段控件，选中项用卡片底色抬起，不靠加粗区分 */
+.page-manage .rv-views {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border-radius: var(--baf-r-sm);
+  background: var(--baf-ground);
+}
+
+.page-manage .rv-view {
+  padding: 5px 10px;
+  border: 0;
+  border-radius: var(--baf-r-sm);
+  background: transparent;
+  color: var(--baf-muted);
+  font: inherit;
+  font-size: 13px;
+  white-space: nowrap;
+  cursor: pointer;
+  transition: background .15s, color .15s;
+}
+
+.page-manage .rv-view:hover { color: var(--baf-text); }
+
+.page-manage .rv-view.is-on {
+  background: var(--baf-surface);
+  color: var(--baf-brand-text);
+  font-weight: 600;
+  box-shadow: var(--baf-shadow);
+}
+
+.page-manage .rv-view:focus-visible,
+.page-manage .rv-chip:focus-visible {
+  outline: 2px solid var(--baf-brand-text);
+  outline-offset: 2px;
+}
+
+.page-manage .rv-bulk { display: flex; gap: 8px; }
+
+.page-manage .rv-list { list-style: none; margin: 0; padding: 0; }
+
+.page-manage .rv-row {
+  display: grid;
+  grid-template-columns: auto 64px minmax(0, 1fr) auto;
+  gap: 12px;
+  align-items: start;
+  padding: 12px 0;
+  border-bottom: 1px solid var(--baf-line);
+}
+
+.page-manage .rv-row:last-child { border-bottom: 0; }
+
+.page-manage .rv-check { margin: 2px 0 0; }
+
+.page-manage .rv-cover {
+  width: 64px;
+  aspect-ratio: 16 / 10;
+  overflow: hidden;
+  border-radius: var(--baf-r-sm);
+  background: var(--baf-ground);
+}
+
+.page-manage .rv-cover img,
+.page-manage .rv-cover-empty { display: block; width: 100%; height: 100%; }
+.page-manage .rv-cover img { object-fit: cover; }
+
+.page-manage .rv-body { min-width: 0; }
+
+/* 标题最多两行，长标题不把整行撑高 */
+.page-manage .rv-title {
+  display: -webkit-box;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+  overflow: hidden;
+  overflow-wrap: anywhere;
+  font-weight: 600;
+  line-height: 1.45;
+}
+
+.page-manage .rv-tags { display: flex; flex-wrap: wrap; gap: 6px; margin-top: 4px; }
+
+.page-manage .rv-tag {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 1px 8px;
+  border-radius: var(--baf-r-sm);
+  background: var(--baf-ground);
+  color: var(--baf-muted);
+  font-size: 12px;
+}
+
+.page-manage .rv-tag.ok { color: var(--baf-ok); }
+.page-manage .rv-tag.err { color: var(--baf-danger); }
+/* 警示只用一个小圆点着色，文字仍用次要色，对白底保持可读 */
+.page-manage .rv-tag.warn::before {
+  content: "";
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--baf-warn);
+}
+
+.page-manage .rv-ai {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 2px 6px;
+  margin-top: 6px;
+  font-size: 13px;
+  color: var(--baf-muted);
+}
+
+.page-manage .rv-ai-label { font-size: 12px; }
+.page-manage .rv-ai strong { color: var(--baf-text); font-weight: 600; }
+.page-manage .rv-score { font-variant-numeric: tabular-nums; }
+.page-manage .rv-reason { flex-basis: 100%; }
+
+.page-manage .rv-target { margin-top: 4px; font-size: 13px; color: var(--baf-muted); }
+.page-manage .rv-target.is-manual { color: var(--baf-brand-text); }
+
+.page-manage .rv-actions { display: flex; gap: 6px; }
+
+.page-manage .rv-btn { min-height: 28px; padding: 4px 10px; white-space: nowrap; }
+
+/* 改投面板：只换底色不描边，避免和行底的分隔线贴在一起出现两条线 */
+.page-manage .rv-panel {
+  grid-column: 1 / -1;
+  padding: 12px;
+  border-radius: var(--baf-r-sm);
+  background: var(--baf-ground);
+}
+
+.page-manage .rv-panel-label { margin-bottom: 6px; font-size: 12px; color: var(--baf-muted); }
+.page-manage .rv-panel-label + .rv-search,
+.page-manage .rv-chips + .rv-panel-label { margin-top: 12px; }
+
+.page-manage .rv-chips,
+.page-manage .rv-results { display: flex; flex-wrap: wrap; gap: 6px; }
+
+/* 收藏夹多的时候只让结果区自己滚，不把整行撑长 */
+.page-manage .rv-results { max-height: 168px; overflow-y: auto; margin-top: 8px; }
+
+/* 面板底色和全局输入框底色相同，这里换成卡片底色才分得开 */
+.page-manage .rv-search { background: var(--baf-surface); }
+
+.page-manage .rv-none { padding: 6px 0; font-size: 13px; color: var(--baf-muted); }
+
+.page-manage .rv-group-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 4px 12px;
+  padding: 14px 0 6px;
+}
+
+.page-manage .rv-group-head span { font-size: 13px; color: var(--baf-muted); }
+
+.page-manage .rv-empty {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  gap: 10px;
+  padding: 28px 0;
+  color: var(--baf-muted);
+}
+
+/* ---------- 窄屏 ---------- */
+
+@media (max-width: 960px) {
+  .page-manage .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
+  .page-manage .ctl-folder,
+  .page-manage .toolbar-actions { grid-column: 1 / -1; }
+  .page-manage .toolbar-actions button { flex: 1; }
+  .page-manage .rv-views { flex-wrap: wrap; }
+  .page-manage .rv-panel { min-width: 0; }
+  .page-manage .rv-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
+  .page-manage .confirm-line { flex-wrap: wrap; }
+  .page-manage .confirm-line strong { max-width: 100%; }
+
+  /* 窄屏把操作按钮挪到第二行，标题才不会被挤成一列 */
+  .page-manage .rv-row { grid-template-columns: auto 56px minmax(0, 1fr); }
+  .page-manage .rv-cover { width: 56px; }
+  .page-manage .rv-actions { grid-column: 1 / -1; }
+}
