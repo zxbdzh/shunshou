@@ -22,13 +22,18 @@
   // 退避两次仍失败才放弃，避免一次抖动就让整轮扫描作废。
   const RETRY_DELAYS = [1500, 4000];
 
-  async function request(path, { method = 'GET', params = null } = {}) {
-    const options = { method, credentials: 'include' };
+  async function request(path, { method = 'GET', params = null, mid } = {}) {
+    const options = { method, credentials: 'include', signal: AbortSignal.timeout(15000) };
 
     if (params) {
       const body = new URLSearchParams(params);
-      // 所有写接口都要求 csrf，放在 body 里而不是请求头。
-      body.set('csrf', csrfToken());
+      // 只用核对账号时的会话；等待期间切换登录，不能借新账号发出旧操作。
+      const csrf = csrfToken();
+      const nav = await getNav();
+      if (!mid || !nav?.isLogin || String(nav.mid) !== String(mid) || !csrf || csrf !== csrfToken()) {
+        throw new BiliError(-101, '登录状态已变化，请切回原账号后重试。', path);
+      }
+      body.set('csrf', csrf);
       options.body = body;
       options.headers = { 'content-type': 'application/x-www-form-urlencoded' };
     }
@@ -81,9 +86,9 @@
   // 收藏或移动：add_media_ids 是目标收藏夹，del_media_ids 是原收藏夹。
   // 用网页版接口 /x/v3/fav/resource/deal：旧的 medialist/gateway 版本在批量整理时会被
   // B 站以 HTTP 412 风控拦截（返回 HTML），网页版接口同样参数、同样效果，且不受该限流影响。
-  async function moveResource({ aid, addMediaIds = [], delMediaIds = [] }) {
+  async function moveResource({ mid, aid, addMediaIds = [], delMediaIds = [] }) {
     return request('/x/v3/fav/resource/deal', {
-      method: 'POST',
+      method: 'POST', mid,
       params: {
         rid: aid,
         type: 2,
@@ -93,9 +98,9 @@
     });
   }
 
-  async function createFolder({ title, privacy = 1 }) {
+  async function createFolder({ mid, title, privacy = 1 }) {
     return request('/x/v3/fav/folder/add', {
-      method: 'POST',
+      method: 'POST', mid,
       params: { title, privacy, intro: '' }
     });
   }

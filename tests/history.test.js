@@ -49,6 +49,24 @@ test('最多保留 200 条，旧的被挤出', async () => {
   assert.equal(list.at(-1).videoTitle, 'v204');
 });
 
+test('待核对的撤销不因 200 条上限丢失，人工结束不记成功也不能重发', async () => {
+  const history = loadHistory();
+  const item = await history.add({ type: 'move', aid: 1, fromFolderId: 2, folderId: 3 });
+  await history.setUndoState(item.id, 'pending');
+  for (let i = 0; i < 201; i++) await history.add({ type: 'favorite', aid: i + 2, folderId: 3 });
+  const list = await history.list();
+  assert.equal(list.length, 201);
+  assert.equal(list[0].id, item.id);
+  assert.equal(list[0].undoPending, true);
+  await assert.rejects(history.setUndoState(item.id, 'pending'));
+  await history.setUndoState(item.id, 'closed');
+  const closed = (await history.list())[0];
+  assert.equal(closed.undone, false);
+  assert.equal(history.canUndo(closed), false);
+  await history.add({ type: 'favorite', aid: 999, folderId: 3 });
+  await assert.rejects(history.setUndoState(item.id, 'pending'));
+});
+
 test('恢复中断时重复记录同一操作不会留下两条可撤销记录', async () => {
   const history = loadHistory();
   const op = { id: 'batch:123:1', type: 'move', aid: 1, folderId: 2, fromFolderId: 3 };

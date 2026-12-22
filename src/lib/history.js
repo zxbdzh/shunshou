@@ -1,7 +1,7 @@
 // 操作历史：每次收藏/移动/新建都记一条，供管理页展示和撤销。
 (function () {
   const KEY = 'baf_history';
-  const LIMIT = 200; // 只保留最近 200 条，够撤销用，也避免存储无限增长
+  const LIMIT = 200; // 普通历史只保留最近 200 条，待核对的撤销不能被挤掉。
 
   function read() {
     return new Promise((resolve, reject) => {
@@ -32,7 +32,7 @@
         undone: false,
         ...entry
       };
-      const next = list.concat([item]).slice(-LIMIT);
+      const next = list.concat(item).filter((record, i, all) => record.undoPending || i >= all.length - LIMIT);
       return write(next).then(() => item);
     });
   }
@@ -41,18 +41,32 @@
     return read();
   }
 
+  function setUndoState(id, state) {
+    return read().then(items => {
+      const record = items.find(item => item.id === id);
+      // 旧页面上的历史可能已被其他标签页挤出，不能在没有记录的情况下发起撤销。
+      if (!record || (state === 'pending' && (!canUndo(record) || record.undoPending))) {
+        throw new Error('操作历史已变化，请刷新后核对。');
+      }
+      record.undone = state === 'done';
+      record.undoPending = state === 'pending';
+      record.undoClosed = state === 'closed';
+      return write(items);
+    });
+  }
+
   function markUndone(id) {
-    return read().then(items => write(items.map(item => (item.id === id ? { ...item, undone: true } : item))));
+    return setUndoState(id, 'done');
   }
 
   // 收藏记录只要有 aid 和目标夹就能移出；移动记录还需要原夹才能移回去。
   function canUndo(item) {
-    if (!item || item.undone || !item.aid || !item.folderId) return false;
+    if (!item || item.undone || item.undoClosed || !item.aid || !item.folderId) return false;
     if (item.type === 'favorite') return true;
     if (item.type === 'move') return Boolean(item.fromFolderId);
     return false;
   }
 
   globalThis.BAF = globalThis.BAF || {};
-  globalThis.BAF.history = { KEY, add, list, markUndone, canUndo };
+  globalThis.BAF.history = { KEY, add, list, markUndone, setUndoState, canUndo };
 })();

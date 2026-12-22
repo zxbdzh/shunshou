@@ -19,6 +19,7 @@ function loadApi({ cookie = 'bili_jct=tok123', response = { code: 0, data: {} },
   };
   const sandbox = {
     fetch: fetchMock,
+    AbortSignal,
     document: { cookie },
     URLSearchParams,
     Error,
@@ -29,7 +30,7 @@ function loadApi({ cookie = 'bili_jct=tok123', response = { code: 0, data: {} },
   sandbox.globalThis = sandbox;
   vm.createContext(sandbox);
   vm.runInContext(source, sandbox);
-  return { api: sandbox.BAF.api, calls };
+  return { api: sandbox.BAF.api, calls, document: sandbox.document };
 }
 
 test('从 cookie 读取 bili_jct 作为 csrf', () => {
@@ -75,16 +76,28 @@ test('412 一直不解除时最终报错，不会无限重试', async () => {
 });
 
 test('写操作遇到 412 不重发，交给调用方核对结果', async () => {
-  const { api, calls } = loadApi({responses: [{status: 412, json: async () => ({code: -412})}]});
-  await assert.rejects(api.createFolder({title: '旅行'}));
-  assert.equal(calls.length, 1);
+  const { api, calls } = loadApi({responses: [
+    {json: async () => ({code: 0, data: {isLogin: true, mid: 42}})},
+    {status: 412, json: async () => ({code: -412})}
+  ]});
+  await assert.rejects(api.createFolder({mid: 42, title: '旅行'}), err => err.code === -412);
+  assert.deepEqual(calls.map(c => c.options.method), ['GET', 'POST']);
 });
 
+test('建夹或移动前账号不符、未登录、验证期间切换会话都不发 POST', async () => {
+  for (const nav of [{mid: 7, isLogin: true}, {mid: 42, isLogin: false}, {mid: 42, isLogin: true}]) {
+    const { api, calls, document } = loadApi({response: {code: 0, data: nav}});
+    const pending = nav.mid === 7 ? api.createFolder({ mid: 42, title: '旅行' }) : api.moveResource({mid: 42, aid: 123});
+    if (nav.mid === 42 && nav.isLogin) document.cookie = 'bili_jct=other';
+    await assert.rejects(pending, /登录状态已变化/);
+    assert.deepEqual(calls.map(c => c.options.method), ['GET']);
+  }
+});
 test('移动收藏使用 POST 并带 csrf 与目标/原收藏夹', async () => {
-  const { api, calls } = loadApi();
-  await api.moveResource({ aid: 123, addMediaIds: [10], delMediaIds: [20] });
+  const { api, calls } = loadApi({response: {code: 0, data: {mid: 42, isLogin: true}}});
+  await api.moveResource({ mid: 42, aid: 123, addMediaIds: [10], delMediaIds: [20] });
 
-  const { url, options } = calls[0];
+  const { url, options } = calls[1];
   assert.match(url, /x\/v3\/fav\/resource\/deal$/);
   assert.equal(options.method, 'POST');
   assert.equal(options.credentials, 'include');
@@ -97,10 +110,10 @@ test('移动收藏使用 POST 并带 csrf 与目标/原收藏夹', async () => {
 });
 
 test('新建收藏夹默认私密并带 csrf', async () => {
-  const { api, calls } = loadApi();
-  await api.createFolder({ title: 'AI 推荐' });
+  const { api, calls } = loadApi({response: {code: 0, data: {mid: 42, isLogin: true}}});
+  await api.createFolder({ mid: 42, title: 'AI 推荐' });
 
-  const body = calls[0].options.body;
+  const body = calls[1].options.body;
   assert.equal(body.get('title'), 'AI 推荐');
   assert.equal(body.get('privacy'), '1');
   assert.equal(body.get('csrf'), 'tok123');

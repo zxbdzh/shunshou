@@ -258,12 +258,12 @@
             confirm: async () => {
               // 记住已创建的 id：收藏失败重试时不能重复建同名收藏夹
               if (!createdFolderId) {
-                const created = await BAF.api.createFolder({ title: plan.newFolder.title });
+                const created = await BAF.api.createFolder({ mid: nav.mid, title: plan.newFolder.title });
                 // 接口可能直接返回 id，也可能包在 info 里
                 createdFolderId = created && (created.id || (created.info && created.info.id));
                 if (!createdFolderId) throw new Error('收藏夹创建成功但没拿到编号，请到 B 站确认');
               }
-              await BAF.api.moveResource({ aid, addMediaIds: [createdFolderId] });
+              await BAF.api.moveResource({ mid: nav.mid, aid, addMediaIds: [createdFolderId] });
               const entry = await BAF.history.add({
                 type: 'favorite',
                 mid: nav.mid,
@@ -283,7 +283,7 @@
             },
             // 撤销只把视频移出新建的收藏夹，空收藏夹留着，避免误删用户后来放进去的东西
             undo: async entry => {
-              await BAF.api.moveResource({ aid, delMediaIds: [createdFolderId] });
+              await BAF.api.moveResource({ mid: nav.mid, aid, delMediaIds: [createdFolderId] });
               await BAF.history.markUndone(entry.id);
             }
           }
@@ -312,7 +312,7 @@
 
     // 撤销一次收藏：把视频移出该收藏夹，并把记录标成已撤销。
     const undoFavorite = async (item, entry) => {
-      await BAF.api.moveResource({ aid, delMediaIds: [item.folderId] });
+      await BAF.api.moveResource({ mid: nav.mid, aid, delMediaIds: [item.folderId] });
       await BAF.history.markUndone(entry.id);
     };
 
@@ -321,7 +321,7 @@
       // 达到门槛且用户开了开关：跳过确认直接收藏，但一定写历史，方便撤销。
       panel.progress(steps, steps.length - 1, `把握 ${Math.round(top.confidence * 100)}%，直接收藏到「${top.folderTitle}」…`);
       try {
-        await BAF.api.moveResource({ aid, addMediaIds: [top.folderId] });
+        await BAF.api.moveResource({ mid: nav.mid, aid, addMediaIds: [top.folderId] });
         const entry = await record(top).catch(() => null);
         panel.success(`已直接收藏到「${top.folderTitle}」`, entry && (() => undoFavorite(top, entry)));
       } catch (error) {
@@ -332,7 +332,7 @@
 
     panel.candidates(suggestions, {
       confirm: async item => {
-        await BAF.api.moveResource({ aid, addMediaIds: [item.folderId] });
+        await BAF.api.moveResource({ mid: nav.mid, aid, addMediaIds: [item.folderId] });
         // 用户没选 AI 的首位候选：记一笔，下次分类会更偏向这个收藏夹
         if (item.folderId !== suggestions[0].folderId) {
           await BAF.preferences.recordCorrection({ video, folder: item, suggested: suggestions[0] }).catch(() => {});
@@ -479,6 +479,8 @@
       const prompt = BAF.classify.buildPrompt(video, folders, preferences);
       const plan = BAF.classify.parsePlan(await requestModel(settings, prompt), folders);
       const top = plan.suggestions[0];
+      // 已有的目标关系不属于这次改夹，不能让随后撤销把它删掉。
+      if (top && folders.some(f => f.id === top.folderId && f.fav_state === 1)) return;
       // 没建议，或建议的就是当前的夹，不用打扰
       if (!top || String(top.folderId) === String(current.id) || location.href !== href) return;
 
@@ -491,6 +493,7 @@
           confirm: async item => {
             // 加目标夹、从原夹移出，一步完成改夹
             await BAF.api.moveResource({
+              mid: nav.mid,
               aid,
               addMediaIds: [item.folderId],
               delMediaIds: [current.id]
@@ -509,7 +512,7 @@
           },
           // 撤销改夹：加回原收藏夹、从目标夹移出
           undo: async (item, entry) => {
-            await BAF.api.moveResource({ aid, addMediaIds: [current.id], delMediaIds: [item.folderId] });
+            await BAF.api.moveResource({ mid: nav.mid, aid, addMediaIds: [current.id], delMediaIds: [item.folderId] });
             await BAF.history.markUndone(entry.id);
           }
         },

@@ -8,19 +8,8 @@
   chrome.runtime.onMessage.addListener((msg, _sender, sendResponse) => {
     // 管理页新开标签后先 ping，确认 bridge 已注入再发真实请求
     if (msg?.type === 'baf:ping') {
-      sendResponse({ ok: true });
+      sendResponse({ ok: true, organizer: true });
       return;
-    }
-
-    // 撤销放在全站 bridge 里，管理页借用首页或任意 B 站标签都能执行
-    if (msg?.type === 'baf:undo') {
-      const payload = { aid: msg.aid, delMediaIds: [msg.folderId] };
-      if (msg.backFolderId) payload.addMediaIds = [msg.backFolderId];
-      BAF.api
-        .moveResource(payload)
-        .then(() => sendResponse({ ok: true }))
-        .catch(error => sendResponse({ ok: false, error: error.message }));
-      return true;
     }
 
     if (msg?.type !== 'baf:api') return;
@@ -30,7 +19,9 @@
     }
     Promise.resolve(BAF.api[msg.method](...(msg.args || [])))
       .then(data => sendResponse({ ok: true, data }))
-      .catch(error => sendResponse({ ok: false, error: error.message, code: error.code }));
+      // DOMException 的超时也有数字 code，不能当成 B 站明确拒绝。
+      .catch(error => sendResponse({ ok: false, error: error.message,
+        code: error instanceof BAF.api.BiliError ? error.code : undefined }));
     return true; // 异步回复
   });
 })();
