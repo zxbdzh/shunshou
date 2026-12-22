@@ -14,9 +14,10 @@
     });
   });
 
-  // 视口中部出现哪个分区就点亮哪个，rootMargin 收窄避免两个分区抢高亮
   const observer = new IntersectionObserver(
     entries => {
+      // 收起列表时可能只有历史区刚进入观察范围；在页顶仍应高亮首区。
+      if (window.scrollY === 0) return setActive(navButtons[0].dataset.target);
       const shown = entries
         .filter(e => e.isIntersecting)
         .sort((a, b) => a.boundingClientRect.top - b.boundingClientRect.top)[0];
