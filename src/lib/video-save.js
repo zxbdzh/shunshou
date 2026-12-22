@@ -43,7 +43,7 @@
     if (!Array.isArray(folders)) return null;
     const states = new Map();
     for (const folder of folders) {
-      if (!isId(folder?.id) || ![0, 1].includes(folder.fav_state)) return null;
+      if (!isId(folder?.id) || typeof folder.title !== 'string' || ![0, 1].includes(folder.fav_state)) return null;
       const id = String(folder.id);
       if (states.has(id)) return null;
       states.set(id, folder.fav_state);
@@ -87,9 +87,11 @@
       return { state: 'ready', folder: matches[0] };
     }
 
-    const matches = folders.filter(folder => folder.title === target.folderTitle);
-    if (matches.length > 1) return reply('changed', '同名收藏夹不唯一，请重新选择。');
-    return matches.length ? { state: 'ready', folder: matches[0] } : { state: 'new' };
+    // 用户同意的是新私密夹。等待期间冒出的同名夹可能公开，必须回到列表明确点选。
+    if (folders.some(folder => folder.title.trim() === target.folderTitle.trim())) {
+      return reply('changed', '已经有同名收藏夹，请重新打开列表，选中要用的收藏夹。');
+    }
+    return { state: 'new' };
   }
 
   function checkRelations(folders, targetFolder, mode, from) {
@@ -128,7 +130,8 @@
   async function save(input) {
     const { mid, aid, videoTitle, target, from, mode, active, onSubmit } = input || {};
     if (!isId(mid) || !isId(aid) || !target || typeof target.folderTitle !== 'string' ||
-        !target.folderTitle.trim() || !['add', 'copy', 'move'].includes(mode) ||
+        !target.folderTitle.trim() || (target.folderId == null && target.folderTitle.length > 30) ||
+        !['add', 'copy', 'move'].includes(mode) ||
         typeof active !== 'function' || typeof onSubmit !== 'function' ||
         (target.folderId != null && !isId(target.folderId)) ||
         (mode === 'move' && (!isId(from?.id) || typeof from.title !== 'string' || !from.title))) {
@@ -138,7 +141,7 @@
 
     let current = await snapshot(mid, aid);
     if (current.state !== 'ready') return current;
-    let resolved = resolveTarget(target, current.folders);
+    const resolved = resolveTarget(target, current.folders);
     if (resolved.state !== 'ready' && resolved.state !== 'new') return resolved;
     let targetFolder = resolved.folder || null;
     let relation = checkRelations(current.folders, targetFolder, mode, from);
@@ -176,19 +179,16 @@
       if (matchesByName.length !== 1) return reply('changed', '创建后出现多个同名收藏夹，请重新选择。');
       targetFolder = matchesByName[0];
       const createdId = created && (created.id || created.info?.id);
-      if (createdId && String(createdId) !== String(targetFolder.id)) {
+      if (!isId(createdId)) {
+        return reply('unknown', '还没确认新建的是哪个收藏夹，未继续收藏。请到 B 站核对。');
+      }
+      if (String(createdId) !== String(targetFolder.id)) {
         return reply('changed', '创建结果与当前同名收藏夹不一致，请到 B 站核对。');
       }
+      // 创建耗时期间账号和收藏位置都可能变化，使用创建后读回的那一份列表。
+      relation = checkRelations(current.folders, targetFolder, mode, from);
+      if (relation.state !== 'ready') return relation;
     }
-
-    // 创建收藏夹可能等待较久；重新核对账号、目标与原位置，防止旧面板继续收藏。
-    current = await snapshot(mid, aid);
-    if (current.state !== 'ready') return current;
-    resolved = resolveTarget({ folderId: targetFolder.id, folderTitle: targetFolder.title }, current.folders);
-    if (resolved.state !== 'ready') return resolved;
-    targetFolder = resolved.folder;
-    relation = checkRelations(current.folders, targetFolder, mode, from);
-    if (relation.state !== 'ready') return relation;
 
     const sourceFolder = relation.sourceFolder;
     const beforeStates = current.states;

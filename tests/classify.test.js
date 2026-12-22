@@ -46,6 +46,8 @@ test('解析带代码块的模型输出并匹配收藏夹', () => {
 test('收藏夹不存在时返回 null', () => {
   const { classify } = load('src/lib/classify.js');
   assert.equal(classify.parseSuggestion('{"folder":"不存在","confidence":0.9}', folders), null);
+  assert.equal(classify.parseSuggestion('{"folder":"默认","confidence":1}', folders), null);
+  assert.equal(classify.parseSuggestion('{"folder":"编程","confidence":1}', [...folders, { id: 3, title: '编程' }]), null);
 });
 
 test('置信度被限制在 0 到 1', () => {

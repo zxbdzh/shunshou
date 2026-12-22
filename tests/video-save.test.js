@@ -181,18 +181,21 @@ test('创建新夹默认为私密；创建后面板失效后留空夹但不收�
   assert.equal(f.state.folders.some(folder => folder.title === '新私密夹'), true);
 });
 
-test('同名新夹意图复用已有收藏夹，不重复创建', async () => {
-  const f = fixture({ folders: [
-    { id: 9, title: '已有同名夹', fav_state: 0 }
-  ] });
-  const result = await f.videoSave.save(input({
-    mode: 'copy',
-    target: { folderTitle: '已有同名夹' }
-  }));
-  assert.equal(result.state, 'done');
-  assert.equal(f.calls.length, 1);
-  assert.equal(f.calls[0].type, 'move');
+test('同名夹不能替代用户确认的新私密夹，选中已有夹后才能写入', async () => {
+  const f = fixture({ folders: [{ id: 9, title: '已有同名夹', fav_state: 0 }] });
+  const result = await f.videoSave.save(input({ target: { folderTitle: '已有同名夹' } }));
+  assert.equal(result.state, 'changed');
+  assert.equal(f.calls.length, 0);
+  const selected = await f.videoSave.save(input({ target: { folderId: 9, folderTitle: '已有同名夹' } }));
+  assert.equal(selected.state, 'done');
   assert.equal(f.calls[0].add[0], 9);
+});
+
+test('建夹丢回复时不能仅凭同名继续收藏', async () => {
+  const f = fixture({ afterCreate() { throw new Error('network lost'); } });
+  const result = await f.videoSave.save(input({ target: { folderTitle: '新夹' } }));
+  assert.equal(result.state, 'unknown');
+  assert.deepEqual(f.calls.map(call => call.type), ['create']);
 });
 
 test('创建期间原收藏关系变化时停止后续移动，不删除新夹', async () => {

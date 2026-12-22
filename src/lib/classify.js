@@ -46,9 +46,9 @@
     const out = [];
     for (const item of list) {
       const name = String(item?.folder || '').trim();
-      // 模型偶尔会带书名号或多余空白，按标题匹配回真实收藏夹。
-      const folder =
-        folders.find(f => f.title.trim() === name) || folders.find(f => name && f.title.includes(name));
+      // 不能用部分名称猜测位置，自动收藏可能因此把视频放到另一个夹。
+      const matched = folders.filter(f => name && f.title.trim() === name);
+      const folder = matched.length === 1 ? matched[0] : null;
       const confidence = Number(item?.confidence);
       if (!folder || !Number.isFinite(confidence)) continue;
       if (out.some(o => o.folderId === folder.id)) continue; // 同一个夹子只保留最高的一条
