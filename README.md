@@ -1,192 +1,108 @@
-<div align="center">
+# 顺手收了 · B 站 AI 收藏助手
 
-<img src=".github/assets/readme/banner.png" width="100%" alt="顺手收了：看完顺手收，不用再纠结放哪。" />
+刷到一条香蕉松饼教程，想留着明早做？点视频下方的 **「AI 收藏」**，AI 会从你的收藏夹里挑出最多三个，告诉你为什么合适。点「早餐」就收好了，下次直接去「早餐」找。
 
-# 顺手收了
+![在收藏星旁点 AI 收藏，选择早餐，看到已收藏到「早餐」和撤销按钮](.github/assets/readme/usage-flow.gif)
 
-**看完顺手收，不用再纠结放哪。**
+图中使用示例视频和模拟推荐。**装好就能试示例**，不用填密钥，也不会改动你的收藏。在 B 站真正使用时，需要登录 B 站，接入自己的 AI 服务，服务商可能收费。
 
-在 B 站视频页的收藏按钮旁接上你自己的大模型，按视频内容推荐收藏夹。<br />
-确认后收藏；长按三连也是顺手分类，不合适的地方可以直接改过去。
-
-[安装](#安装) · [快速开始](#快速开始) · [功能](#功能) · [配置模型](#配置模型) · [隐私与权限](#隐私与权限) · [开发](#开发)
-
-[![GitHub 下载](https://img.shields.io/github/v/release/zxbdzh/shunshou?style=flat-square&color=00aeec&label=GitHub%20下载)](https://github.com/zxbdzh/shunshou/releases/latest)
-[![Chrome](https://img.shields.io/badge/Chrome-Manifest%20V3-242428?style=flat-square&logo=googlechrome&logoColor=white)](#安装)
-[![Edge 商店](https://img.shields.io/badge/Edge%20商店-安装-0c59a4?style=flat-square&logo=microsoftedge&logoColor=white)](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak)
-[![License](https://img.shields.io/badge/license-MIT-242428?style=flat-square)](LICENSE)
-
-</div>
-
-## 界面
-
-下面是扩展在 Chrome 里的实拍，按场景分组：先是视频页里的入口、判断、候选和三连分类，然后是弹窗、设置页和管理页。截图中的接口地址、收藏夹与记录均为演示数据。
-
-<p align="center">
-  <img src=".github/assets/readme/usage-flow.gif" width="100%" alt="完整流程演示：悬停收藏按钮，点「顺手收了」，看完判断过程，从候选收藏夹里点一条收进去。"><br>
-  <sub><b>完整流程</b>：悬停收藏按钮 → 点「顺手收了」→ 跑完判断 → 点一条候选收进去。</sub>
-</p>
-
-<p align="center">
-  <img src=".github/assets/readme/usage-move.gif" width="100%" alt="长按点赞三连后，扩展判断别的收藏夹更合适并提示一键改过去。"><br>
-  <sub><b>三连分类</b>：长按三连收进夹子后顺手判断，别处更合适就一键改过去。</sub>
-</p>
-
-<table>
-  <tr>
-    <td colspan="3" align="center">
-      <img src=".github/assets/readme/usage-page.webp" width="100%" alt="B 站视频页收藏按钮旁弹出的候选收藏夹。"><br>
-      <sub><b>视频页</b>：在收藏按钮旁点「顺手收了」，按内容给出候选收藏夹和把握程度，点哪条收进哪条。</sub>
-    </td>
-  </tr>
-  <tr valign="top">
-    <td width="48%" align="center">
-      <img src=".github/assets/readme/usage-menu.webp" width="100%" alt="悬停收藏按钮出现的入口菜单。"><br>
-      <sub><b>入口菜单</b>：悬停收藏按钮，多一项「顺手收了」，原按钮行为不变。</sub>
-    </td>
-    <td width="4%">&nbsp;</td>
-    <td width="48%" align="center">
-      <img src=".github/assets/readme/usage-progress.webp" width="100%" alt="判断过程的步骤清单。"><br>
-      <sub><b>判断过程</b>：读收藏夹、抓评论、模型初判、联网复判，当前步高亮。</sub>
-    </td>
-  </tr>
-  <tr>
-    <td colspan="3" align="center">
-      <img src=".github/assets/readme/usage-candidates.webp" width="100%" alt="候选收藏夹列表。"><br>
-      <sub><b>候选收藏夹</b>：最多三条，点哪条收进哪条，不点就关掉。</sub>
-    </td>
-  </tr>
-</table>
-
-<p align="center">
-  <img src=".github/assets/readme/popup.webp" width="312" alt="弹窗：直接收藏开关、联网方式和记录入口。"><br>
-  <sub><b>弹窗</b>：开关直接收藏、选择联网方式，进设置和管理。</sub>
-</p>
-
-<p align="center">
-  <img src=".github/assets/readme/options.webp" width="100%" alt="设置页：模型接入、收藏行为和联网方式。"><br>
-  <sub><b>设置页</b>：填模型接口，调收藏门槛，管联网方式。</sub>
-</p>
-
-<p align="center">
-  <img src=".github/assets/readme/manage.webp" width="100%" alt="管理页：批量整理和操作历史。"><br>
-  <sub><b>管理页（旧版截图）</b>：新版支持分批审阅、恢复草稿和撤销最近一批移动。</sub>
-</p>
-
-<p align="center"><sub>以上截图来自登录态的真实 B 站视频页；收藏夹名称、推荐理由、把握程度和接口信息均为演示数据。</sub></p>
-
-## 功能
-
-- **看完就收，不用翻收藏夹。** 在视频页的收藏按钮旁点「顺手收了」，模型读取标题、简介、标签、UP 主、分区和评论摘要，给出最多 3 个收藏夹建议，附把握程度和理由。
-- **三连也是顺手分类。** 长按点赞三连把视频收进夹子后，顺手判断它该放哪；如果模型觉得别处更合适，就在收藏按钮旁提示一句，点一下直接改过去，不打断 B 站原本的操作。
-- **拿不准就自己定。** 视频页可按把握程度直接收藏（默认关闭）。整理旧收藏时，即使建议已勾选，也要你确认后才移动。
-- **分几次整理一个夹。** 从最近收藏的 50 条开始，也可选 20 或 100 条。先看「待判断」，或按目标夹查看全部。可以搜夹改投、留在原夹，没决定的最后再看。
-- **该新建就新建。** 现有收藏夹都不合适时，模型会给出新建建议，显示名称和当前数量，你确认后才会创建。
-- **越用越合手。** 你手动改选别的收藏夹后，后续建议会跟着你的习惯调整。
-- **需要时再联网。** 可选接入 Tavily 或 AnySearch，用公开网页信息辅助判断；不开启就只用视频本身的信息。
+[安装](#安装) · [设置 AI 服务](#设置-ai-服务) · [日常收藏](#日常收藏) · [整理旧收藏](#整理旧收藏) · [隐私与权限](#隐私与权限) · [开发](#开发)
 
 ## 安装
 
-### 从商店安装（推荐）
+- **Edge** 可以从 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak) 安装。商店审核期间，版本可能比 GitHub 上的发行版旧。
+- **Chrome 和 Edge** 都可以从 [GitHub Releases](https://github.com/zxbdzh/shunshou/releases/latest) 下载 `shunshou-<版本>.zip`。解压后，在 Chrome 打开 `chrome://extensions`，在 Edge 打开 `edge://extensions`。开启「开发者模式」，点「加载已解压的扩展程序」，选中包含 `manifest.json` 的文件夹。
 
-- **Edge**：打开 [Edge 加载项商店](https://microsoftedge.microsoft.com/addons/detail/dkhlpbejnpdjbnfejfbjifnfedceegak)，点「获取」。
-- **Chrome**：打开上面的商店地址点「获取」；Chrome 拦截时，按提示到 `chrome://extensions` 打开「允许来自其他商店的扩展」再重试。扩展使用 Manifest V3，Chrome 可直接安装。
+这里介绍的是当前仓库的界面。如果装好后仍要悬停才能看到入口，请核对安装的版本。要试用尚未发布的改动，可以按上面的步骤直接加载本仓库根目录。安装或更新后，请刷新之前打开的 B 站视频页。
 
-商店版本要等审核通过才会更新；想立刻用上新版，走下面的 GitHub 下载。
+## 设置 AI 服务
 
-### 从 GitHub 下载（最新版本）
-
-[Releases](https://github.com/zxbdzh/shunshou/releases/latest) 里的包和商店版本内容一致，发布后即可下载，不用等审核：
-
-1. 打开 [Releases](https://github.com/zxbdzh/shunshou/releases/latest)，在 Assets 里下载 `shunshou-<版本>.zip` 并解压。
-2. 打开 Chrome 或 Edge 的扩展管理页（`chrome://extensions`），开启「开发者模式」。
-3. 点「加载已解压的扩展程序」，选择解压后的目录。
-4. 点工具栏里的扩展图标打开设置，填写模型接口。
-
-也可以直接克隆仓库，加载仓库根目录。
-
-## 快速开始
-
-1. **填好模型。** 在设置页选择接口协议，填写接口地址、API Key 和模型名，点「测试连接」确认能通。
-2. **收藏一支视频。** 打开任意 B 站视频页，把鼠标移到收藏按钮上，点「顺手收了」。面板会先显示判断步骤，再列出候选收藏夹。
-3. **确认结果。** 点哪个候选就收进哪个，也可以直接关掉面板不收藏。工具栏弹窗 →「整理收藏夹」→「操作历史」可以撤销。
-4. **按需打开三连分类。** 首次打开扩展时会问一次；之后可以在设置里的「收藏行为」中随时开关。
-
-### 整理旧收藏
-
-1. 在工具栏弹窗点「整理收藏夹」，选一个来源夹，点「开始整理」。先固定本轮清单，之后新增的收藏留到下一轮。每条视频请求一次你配置的模型，结果逐条显示。
-2. 默认预选把握达到 80% 的已有目标夹，可单独调整门槛。批量改投不改变日常推荐偏好。开启新夹建议时，同批至少 3 条没有合适去向才额外归组一次。每组至少 3 条，逐组确认后才建私密夹。
-3. 点「核对并移动」检查去向，确认后执行。两边已有的视频需要单独勾选才从原夹移出，保留其他夹的收藏。操作历史支持单条撤销和撤销最近一批，不会自动删夹。
-4. 固定清单后，关页会保留已保存的进度。用同一账号选回原夹可继续。上次移动中断时先核对结果，不自动重发；剩下的要重新确认。
-
-旧版记录如果没有保存账号信息，会标为「旧记录 · 账号未知」。为避免误改其他账号，这些记录只能查看，不能直接撤销。
-
-## 配置模型
-
-支持四种接口协议，按你的服务选择即可：
-
-| 协议 | 适用 |
-| --- | --- |
-| OpenAI Chat Completions | 大多数兼容 OpenAI 的中转服务和自建服务 |
-| OpenAI Responses | 支持 Responses API 的服务 |
-| Anthropic Messages | Claude 系列 |
-| Google Gemini | Gemini 系列 |
-
-只要服务兼容上表中的任意一种协议就能接入，模型名填服务商文档里给的那个。OpenAI、Claude、Gemini、DeepSeek 等主流模型都有人这么用。
+1. 首次安装会打开设置。点「AI 收藏（示例）」，试着选「早餐」，也可以直接「跳过示例」。以后从浏览器工具栏点扩展图标 →「设置」就能回来。升级会沿用已有设置。
+2. 选择 DeepSeek、OpenAI、Claude、Gemini 或「自定义」。按页面提示前往服务商网站申请密钥（API Key），填入密钥和模型名。可以点「加载列表」选模型，读不到列表时也能手填。
+3. 点 **「测试并保存」**，按浏览器提示允许访问你选的服务。测试会发一条简短消息。看到「测试通过并已保存」就可以去 B 站了。连接失败会保留原设置。如果确定要存下未经测试的配置，点「只保存，不测试」。
 
 <details>
-<summary><strong>接口地址怎么填</strong></summary>
+<summary>查看设置截图和自定义服务的填法</summary>
 
-填到服务根路径即可，扩展会自己拼接后续路径。例如：
+![首次使用时可以先体验示例，再选择 AI 服务](.github/assets/readme/options.webp)
 
-- OpenAI 兼容服务：`https://api.example.com/v1`
-- Anthropic：`https://api.anthropic.com`
-- Gemini：`https://generativelanguage.googleapis.com`
+选择「自定义」后展开「查看或修改接口地址和协议」。按服务商文档填写地址，保留版本路径，省去最后的请求名称。比如用 OpenAI Chat Completions 时，填到 `/v1` 即可，扩展会接上 `/chat/completions`。
 
-保存时浏览器会询问该域名的访问权限，这是为了发模型请求。API Key 只保存在本机浏览器里。
+| 接口协议 | 地址示例 |
+| --- | --- |
+| OpenAI Chat Completions | `https://api.openai.com/v1` |
+| OpenAI Responses | `https://api.openai.com/v1` |
+| Anthropic Messages | `https://api.anthropic.com/v1` |
+| Google Gemini | `https://generativelanguage.googleapis.com/v1beta` |
+
+只填你信任的服务地址，优先使用 HTTPS。改到其他域名、端口或从 HTTPS 改为 HTTP 后，需要重新填写密钥。请使用可以直接访问、无需跳转的接口地址。
+
+</details>
+
+## 日常收藏
+
+在视频下方点原来的星星，仍然使用 B 站自带的收藏。点旁边的 **「AI 收藏」** 才会请 AI 帮忙选。
+
+- **推荐合适**就点收藏夹名称。「推荐详情」里可以看 AI 有多大把握、参考了什么。
+- **想存到别处**就点「换个收藏夹」，搜索已有收藏夹。输入新名称后，点「创建并收藏」会新建一个仅自己可见的收藏夹。关闭 AI 的新建建议后，仍可自己新建。
+- **已经收藏过**，选新位置时会问你「再存一份」还是「移动」。前者保留全部原位置，后者只从你选的一个位置移出。选到已有这条视频的收藏夹时，不会重复添加。
+- **选错了**可以在成功提示里点「撤销」，也可以从工具栏打开「操作历史」。撤销不会删除新建的收藏夹。未记下账号的旧记录只能查看。
+
+等推荐时关掉面板或切换视频，插件会停止这次尚未提交的收藏。看到「已提交」后，关窗无法撤回已经发给 B 站的请求。若结果暂时不确定，请先到 B 站核对。新建请求已发出时，可能会留下空收藏夹。
+
+<details>
+<summary>自动收藏、全屏播放和三连后提醒</summary>
+
+<img src=".github/assets/readme/popup.webp" width="312" alt="工具栏里的用法、自动收藏和三连后提醒开关">
+
+**自动收藏**默认关闭。开启后仍需点「AI 收藏」。AI 把握达到设置值（默认 80%）且视频还没收藏过时，才会直接存入已有收藏夹。把握不足、已经收藏过或需要新建时，由你决定。
+
+**播放器全屏和网页全屏**下，移动鼠标唤出控制栏就能找到「AI 收藏」。等推荐、自动收好或只收到三连提醒时，视频继续播放。默认在需要选择时暂停，成功或关窗后接着播。你自己暂停、调整进度或切换视频后，插件不会再替你播放。可以在「进阶设置」里关闭自动暂停。普通页面不会暂停视频。
+
+**三连后提醒**默认关闭。开启后，长按点赞完成三连，如果这次新添了收藏位置、AI 又推荐了别的收藏夹，就会出现提醒。点「看看建议」再决定保留原位置还是移动，忽略提醒也不会改变三连结果。
+
+![三连后收到早餐建议，点看看建议后选择移动，成功后可撤销](.github/assets/readme/usage-move.gif)
+
+</details>
+
+<details>
+<summary>没看到入口，或者 AI 暂时用不了</summary>
+
+- 确认扩展已启用，允许访问 B 站，并刷新普通的 `www.bilibili.com/video/` 视频页。
+- 登录失效时，先登录 B 站再重试。AI 暂时连不上但收藏夹能读到时，可以直接搜索收藏夹，也可以点「重试」。
+- 检查服务地址、模型名、密钥和可用额度。反馈问题时请遮住密钥和账号信息。
+
+</details>
+
+## 整理旧收藏
+
+从工具栏打开「整理收藏夹」，选一个收藏夹，点「开始整理」。默认从最近的 50 条开始，也可以每批处理 20 或 100 条。每条视频会单独请求一次 AI 服务。整理过程中新增的收藏留到下一轮。
+
+1. 先看「需要你来选」，可以「换个收藏夹」或「不移动」。想一起检查时，切到「全部」或「按收藏夹查看」。默认帮你勾选把握达到 80% 的建议，勾选标准可以单独调整。
+2. 点「核对并移动」看清单，再点「确认移动」。两个收藏夹里都有的视频要单独勾选，才会从原来的收藏夹移出。其他位置保留。
+3. 没决定的留到最后看。关页会保留已保存的进度，用同一账号选回原来的收藏夹就能继续。中断的移动会先核对，不自动重发。可以撤销单条操作或最近一批移动。
+
+<details>
+<summary>查看整理界面和新收藏夹建议</summary>
+
+![整理示例中有两条需要你来选，另外四条等待核对](.github/assets/readme/manage.webp)
+
+开启新建建议后，同一批里至少有 3 条没有合适位置，才会额外请 AI 分组一次。每组至少 3 条才会提议新建，逐组确认后才创建私密收藏夹。移动视频还要另行确认。整理时的改选不计入日常收藏习惯。
 
 </details>
 
 ## 隐私与权限
 
-- 整理页会复用 B 站标签页读取收藏；没有可用页面时会在后台临时打开 B 站首页。草稿按账号和来源夹保存在本机。
-- 分类会把视频信息、收藏夹名称和数量、近期改选偏好发给你配置的模型，不向模型发送 B 站账号或 Cookie。
-- 模型和搜索服务的 Key 保存在本机，只在请求对应服务时使用。
-- 权限逐项说明见 [docs/permissions.md](docs/permissions.md)，数据范围见 [PRIVACY.md](PRIVACY.md)。
+示例完全在本机运行。真实推荐会把视频资料、收藏夹名称和视频数量、你改选过的例子发给你配置的 AI 服务。视频页默认参考最多 5 条评论，拿不准时还会尝试用 AI 服务自带的搜索。在「进阶设置」里可以分别关闭这两项。「不搜索网页」只关闭额外搜索，推荐仍会调用 AI 服务。
+
+密钥保存在本机，调用时会发给对应服务。B 站登录信息和 Cookie 不会发给 AI 或搜索服务。详见[隐私说明](PRIVACY.md)和[权限清单](docs/permissions.md)。
 
 ## 开发
 
-```sh
-npm test
-```
+扩展使用 Manifest V3，加载仓库根目录即可，无需构建。`src/content/` 负责视频页和播放器，`src/pages/` 包含工具栏、设置和整理页，`src/background/` 转发 AI 与搜索请求，`src/lib/` 放共用逻辑。
 
-测试覆盖解析、限流、批量参数、存储和接口请求格式，不发起真实网络请求。
+在本机有 Node.js 的环境下运行 `npm test` 可执行离线测试。浏览器场景和真实账号验证见[验收清单](docs/acceptance.md)。
 
-<details>
-<summary><strong>目录结构</strong></summary>
+遇到问题可在 [Issues](https://github.com/zxbdzh/shunshou/issues) 附上扩展版本、浏览器版本和复现步骤。请勿附上密钥或登录信息。
 
-```text
-src/
-  background/   service worker：模型请求、搜索请求
-  content/      视频页内容脚本：入口菜单、建议面板、三连分类
-  lib/          协议适配、提示词、分类解析、收藏夹接口、历史记录
-  pages/        popup、设置页、批量管理页
-  assets/       图标
-tests/          纯逻辑单元测试
-```
-
-</details>
-
-## 反馈
-
-遇到问题或有想法，欢迎在 [Issues](https://github.com/zxbdzh/shunshou/issues) 里说。反馈时附上扩展版本、浏览器版本和复现步骤，会更容易定位。
-
-如果它帮你省了几次纠结，点个 **Star** 就好。
-
-## 许可
-
-本项目基于 **MIT** 协议开源，详见 [LICENSE](LICENSE)。
-
----
-
-顺手收了不是哔哩哔哩官方产品，与哔哩哔哩无隶属关系。
+本项目按 [MIT 许可](LICENSE) 开源，与哔哩哔哩无隶属关系。

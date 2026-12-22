@@ -1,18 +1,24 @@
-Testing steps
-1. Install the extension, then open any bilibili video page, e.g. https://www.bilibili.com/video/BV1GJ411x7h7/
-2. Open the extension settings page and enter any OpenAI-compatible endpoint and API key under Model access (contact the support email for a temporary review endpoint).
-3. Sign in to bilibili; hover the favorite button under the video and click the new "顺手收了" item. A decision step appears, then up to 3 candidate folders; click one to save.
-4. Long-press the like button for about 2 seconds to trigger the triple action; the extension suggests a better folder. Click the prompt to move the video.
-5. Settings adjust the confidence threshold and web search; the manage page shows history with undo.
+Review without an account or API key
 
-The core decision needs the user's own model endpoint. Without it, the panel asks to fill in the endpoint and model name - expected, not a bug. The extension provides no model service. No test account is shipped; contact the support email for temporary credentials.
+1. On first install, the settings page opens. Click “AI 收藏（示例）” for the banana pancake video.
+2. Pick “早餐”. The result explicitly says it is simulated. The demo runs locally without contacting an AI service or changing any favorites. Use “再试一次” to replay or “跳过示例” on the first screen to skip.
+3. An update keeps existing settings and does not automatically open a page.
 
-Permissions
-- storage: settings, API key, history.
-- bilibili.com, api.bilibili.com: video info, folder lists, save and move favorites.
-- api.tavily.com, api.anysearch.com: optional web search.
-- optional_host_permissions https://*/* and http://*/*: only for the user's own model endpoint domain, requested only after the user enters an address.
+Optional live review
 
-Data: sent to the model are public video info and folder names; the comment summary is off by default. No browsing history is collected; keys stay in local storage; no remote code. Privacy policy: https://zxbdzh.github.io/shunshou/
+1. Real recommendations require the reviewer's own AI service. Choose a provider or “自定义”, enter its key and model, then click “测试并保存”. Allow access to the selected service host when prompted. The test sends a short message and may incur charges. A failed test leaves the saved configuration unchanged.
+2. Sign in to Bilibili with a test account that has several favorite folders. Open https://www.bilibili.com/video/BV1GJ411x7h7/ and click “AI 收藏” beside the native favorite button. The original button still works independently. Close the panel while waiting to stop an unsubmitted save.
+3. By default, select one of up to three recommended folders, or click “换个收藏夹” to search or create a private folder. Selecting a folder for an unsaved video writes to the test account. Use “撤销” to undo the save. Undo does not delete folders.
+4. For an already saved video, selecting a different folder offers “再存一份” (keep all originals) or “移动” (move from one selected folder). Automatic saving is off by default and does not bypass this choice.
+5. In fullscreen, use the player controls. Playback continues while waiting for a recommendation. When the extension pauses for a choice, closing the panel resumes playback unless the user has taken control.
+6. The toolbar offers optional automatic saving and “三连后提醒”. The latter is off by default. After a successful native like/coin/favorite action adds a new favorite location, a different recommendation may appear. “看看建议” opens the choice without moving anything. Native actions may spend account coins. They are not needed for the demo.
 
-The wildcard is needed because endpoints are user-supplied and cannot be enumerated. The entry sits next to the favorite button, so page access is required for the core feature.
+Permissions and data
+
+- storage saves settings, keys, corrections, action history and organization drafts locally. Keys are sent to the corresponding services when used.
+- www.bilibili.com and api.bilibili.com provide the video UI, account state and favorite operations. Bilibili cookies are not sent to AI or search providers.
+- AI recommendations send video metadata, folder names and counts, and examples of past corrections to the configured AI service. Video-page comment excerpts are enabled by default (up to five, 80 characters each). Disable them under “进阶设置”.
+- The default search option uses the AI service's own tools when needed. Tavily and AnySearch receive video keywords only if selected. “不搜索网页” disables additional search. Recommendations still contact the configured AI service.
+- Optional HTTP and HTTPS host patterns support user-supplied endpoints. Access is requested for the chosen service when listing models, testing or saving. No remote code is loaded.
+
+Privacy policy: https://zxbdzh.github.io/shunshou/

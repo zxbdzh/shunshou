@@ -1,33 +1,25 @@
 # 权限清单
 
-对照 `manifest.json` 逐项说明，确保只申请实际用到的权限。
+扩展只声明一项常规权限 `storage`，用来在本机保存设置、密钥、收藏习惯、操作历史和整理草稿。具体内容、保留数量和清除方式见[隐私说明](../PRIVACY.md)。
 
-## permissions
+## 安装时声明的网站
 
-| 权限 | 用途 | 位置 |
-| --- | --- | --- |
-| `storage` | 保存模型设置、偏好、操作历史及按账号和来源夹隔离的本机草稿 | `src/lib/storage.js`、`src/lib/history.js`、`src/lib/organizer.js` |
-
-没有申请 `tabs`、`activeTab`、`scripting`、`cookies`：整理页通过 `chrome.tabs.query` 的 URL 过滤复用 B 站页面，没有可用页面时会临时打开后台标签页。登录 Cookie 由浏览器携带，内容脚本读取 `bili_jct` 用于 B 站写请求校验。
-
-## host_permissions
-
-| 域名 | 用途 |
+| `host_permissions` | 用途 |
 | --- | --- |
-| `https://www.bilibili.com/*` | 视频页注入收藏按钮和管理面板；全站注入接口桥接，供管理页转发读写请求 |
-| `https://api.bilibili.com/*` | 调用收藏夹列表、收藏/移动、新建收藏夹等 Web 接口 |
-| `https://api.tavily.com/*`、`https://api.anysearch.com/*` | 视频页启用相应外部搜索时查询资料，批量整理不调用 |
+| `https://www.bilibili.com/*` | 在视频页和全屏控制栏显示「AI 收藏」。B 站页面也可为整理页转发收藏请求。 |
+| `https://api.bilibili.com/*` | 核对登录状态和收藏位置，读取视频资料、评论及收藏夹，执行收藏、移动、新建和撤销。 |
+| `https://api.tavily.com/*`、`https://api.anysearch.com/*` | 仅在视频页选择相应搜索服务且需要补充信息时使用，整理旧收藏不调用。 |
 
-## optional_host_permissions
+没有申请 `tabs`、`activeTab`、`scripting` 或 `cookies` 权限。整理页用 `chrome.tabs.query` 按地址查找已打开的 B 站页面，没有可用页面时会临时打开后台标签页。浏览器为 B 站请求携带登录 Cookie，内容脚本读取 `bili_jct` 以校验对 B 站的写入。
 
-| 域名 | 用途 |
-| --- | --- |
-| `https://*/*`、`http://*/*` | 模型接口地址由用户填写，保存和测试连接时才按具体域名申请权限 |
+## 接入 AI 服务时申请的网站
 
-只申请用户实际填写的接口域名，不在安装时索要全部网络访问。
+`optional_host_permissions` 声明 `https://*/*` 和 `http://*/*`，因为用户可以填写自定义服务。安装时不要求访问所有网站。加载模型列表、测试或保存时，设置页为选定的服务地址检查并申请权限。单独体验示例无需此权限。
 
-## 内容安全
+网页搜索和请求 AI 是两回事。选「不搜索网页」后，真实推荐仍会请求 AI 服务。更换协议、域名或端口时会清空表单里的旧密钥。AI、模型列表和搜索请求不跟随重定向。
 
-- 不加载远程代码：`service-worker.js` 的 `importScripts` 只加载扩展包内的 `src/lib/ai-protocols.js` 和 `src/lib/websearch.js`。
-- 面板和整理页里的外部文本（视频标题、模型理由等）统一转义或以 `textContent` 写入，不拼接未转义的 HTML。
-- 写接口（收藏、移动、新建收藏夹）只在 B 站页面上下文执行，沿用页面自己的 Cookie 和 referer。
+## 执行范围
+
+- [清单](../manifest.json)列出视频页脚本和加载顺序。[后台脚本](../src/background/service-worker.js)只加载扩展包内的 AI 和搜索模块，更新不会向 B 站页面注入公告。
+- [接口桥接](../src/content/bridge.js)只转发登录状态、收藏夹列表、夹内视频、收藏变动和新建收藏夹这五类操作。写入通过 B 站页面执行。
+- 推荐理由、视频标题等外部文本以文本节点或转义后的内容显示。后台不会把 AI 或搜索服务的原始错误内容交给视频页或整理草稿。
