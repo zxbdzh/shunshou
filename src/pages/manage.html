@@ -40,14 +40,10 @@
   <main>
     <div class="topbar">
       <h1>整理收藏夹</h1>
+      <p class="topbar-sub">先看 AI 拿不准的视频，确认后再移动。</p>
     </div>
 
     <section class="sec" id="sec-batch">
-      <div class="sec-head">
-        <h2>批量整理</h2>
-        <p>每次整理一个收藏夹。先看 AI 拿不准的视频，确认后再移动。</p>
-      </div>
-
       <div class="card">
         <div class="toolbar">
           <label class="ctl ctl-folder">
@@ -90,24 +86,26 @@
           </label>
           <div class="toolbar-actions">
             <button id="scan" type="button" class="btn primary" disabled>开始整理</button>
-            <button id="stop" type="button" class="btn" hidden>暂停</button>
-          </div>
-        </div>
-        <div class="bar" id="batch-bar" hidden><i></i></div>
-        <p class="status" id="batch-status" role="status" aria-live="polite"></p>
-        <div class="batch-foot">
-          <span class="progress-text" id="progress-text"></span>
-          <div class="batch-actions">
-            <button id="apply" type="button" class="btn primary" hidden>核对并移动</button>
-            <button id="next" type="button" class="btn" hidden>下一批</button>
             <button id="discard" type="button" class="btn danger-text" hidden>丢弃草稿</button>
           </div>
         </div>
       </div>
 
       <div id="proposals"></div>
-
       <div class="card" id="report" hidden></div>
+
+      <div class="batch-foot">
+        <div class="batch-info">
+          <span class="progress-text" id="progress-text"></span>
+          <p class="status" id="batch-status" role="status" aria-live="polite"></p>
+          <div class="bar" id="batch-bar" hidden><i></i></div>
+        </div>
+        <div class="batch-actions">
+          <button id="stop" type="button" class="btn" hidden>暂停</button>
+          <button id="apply" type="button" class="btn primary" hidden>核对并移动</button>
+          <button id="next" type="button" class="btn" hidden>下一批</button>
+        </div>
+      </div>
     </section>
 
     <section class="sec" id="sec-history">
@@ -119,7 +117,7 @@
       <div class="card">
         <div class="hist-head">
           <p class="status" id="history-status" role="status" aria-live="polite"></p>
-          <button id="undo-batch" type="button" class="btn" hidden>撤销上一批</button>
+          <button id="undo-batch" type="button" class="btn" hidden>撤销最近一批</button>
         </div>
         <div class="empty" id="empty">还没有操作记录</div>
         <ul class="hist" id="list" hidden></ul>

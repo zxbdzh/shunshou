@@ -13,6 +13,7 @@
   let loadedFolderId;
   let folders = [];
   let lastBatch = [];
+  let finished = null; // 完成本轮后仅在当前页保留汇总，开始新任务或换夹即清空。
   let saving = Promise.resolve();
   let reset = true;
 
@@ -141,6 +142,7 @@
     if (busy) return;
     busy = mode;
     stopRequested = false;
+    if (mode !== 'undo') finished = null;
     const output = mode === 'undo' ? historyStatusEl : $('batch-status');
     setStatus(output, '');
     try {
@@ -158,12 +160,12 @@
       if (mode === 'load') folderEl.value = loadedFolderId ?? '';
       setStatus(output, error.message || '操作中断，请重新核对。', 'err');
     } finally {
-      busy = '';
       clearProgress();
-      render();
       if (['load', 'apply', 'undo', 'recover'].includes(mode)) {
         await renderHistory().catch(error => setStatus(historyStatusEl, error.message, 'err'));
       }
+      busy = '';
+      render();
     }
   }
 
@@ -244,11 +246,8 @@
           break;
         }
         done++;
-        const row = draft?.rows.find(r => r.historyId === item.id);
-        if (row) {
-          Object.assign(row, { done: false, selected: false, manual: true, error: '已撤销' });
-          await org.save(draft);
-        }
+        if (draft && org.reconcileUndo(draft, new Set([item.id]))) await org.save(draft);
+        if (finished) delete finished[item.id];
       }
     });
     setStatus(historyStatusEl, '已核对撤销 ' + done + ' 条。' + (reason || (pending.length ? '其余记录请重新确认。' : '')), reason ? 'err' : 'ok');
@@ -314,7 +313,8 @@
         queue.push(item);
       }
       await org.save(draft);
-      let done = 0, reason = '';
+      const verifiedMoves = {};
+      let reason = '';
       for (const [i, {row, op}] of queue.entries()) {
         if (stopped()) break;
         status('正在移动并核对 ' + (i + 1) + '/' + queue.length + '…');
@@ -322,13 +322,14 @@
         const result = await limit(() => stopped() ? null : BAF.transfer.move(api, draft, row, op));
         if (!result) break;
         render();
-        if (result.state === 'done') done++;
+        if (result.state === 'done') verifiedMoves[op.id] = op.removeOnly ? null : op.folderId;
         else {
           reason = result.reason;
           break;
         }
       }
-      status('已核对移动 ' + done + ' 条。' + (reason || (stopped() ? '剩余项目需重新确认。' : '')), reason ? 'err' : 'ok');
+      const resultText = describeMoves(verifiedMoves) + reason;
+      status(resultText || '没有移动视频。', reason ? 'err' : 'ok');
     });
     if (stopped()) status('已暂停，已完成的操作已保存，剩余项目需重新确认。');
     reset = true;
@@ -369,9 +370,7 @@
     $('threshold').value = Math.round(draft.threshold * 100);
     // 已撤销记录可能来自另一个来源夹的历史区，不能继续显示为已移动。
     const undone = new Set((await BAF.history.list()).filter(i => i.undone).map(i => i.id));
-    for (const row of draft.rows) {
-      if (row.done && undone.has(row.historyId)) Object.assign(row, { done: false, error: '已撤销' });
-    }
+    if (org.reconcileUndo(draft, undone)) await org.save(draft);
     if (draft.pending) return recover(api);
     status('已恢复本机草稿，未自动继续。');
   }
@@ -431,7 +430,7 @@
       onProgress: async ({row}) => {
         draft.rows.push(row);
         await org.save(draft);
-        status('正在分类 ' + draft.rows.length + '/' + total + '…');
+        status(total === draft.items.length ? '正在分类…' : '正在分类，本批 ' + draft.rows.length + ' / ' + total + '…');
         setProgress(draft.rows.length, total);
         render();
       }
@@ -454,7 +453,7 @@
         await org.save(draft);
       }
     }
-    status(draft.groupError || '分类完成。拿不准的先不勾选，最后再看；确定不移动的选「留在原夹」。');
+    status(draft.groupError || '分类完成。没决定的可以最后再看。');
   }
 
   function members(group) {
@@ -539,7 +538,7 @@
     const later = (draft?.deferred.length || 0) + waiting;
     const count = draft ? Math.min(draft.items.length, draft.cursor + rows.length) : 0;
     $('progress-text').textContent = draft ? '本轮已分类 ' + count + ' / ' + draft.items.length +
-      (draft.reviewing ? ' · 暂存复审' : '') + (later ? ' · 待判断 ' + later : '') : '';
+      (draft.reviewing ? ' · 暂存复审' : '') + (draft.deferred.length ? ' · 另有 ' + draft.deferred.length + ' 条暂存' : '') : '';
     folderEl.disabled = !!busy || !folders.length;
     $('size').disabled = blocked || !!(draft && !complete);
     $('threshold').disabled = blocked;
@@ -550,17 +549,30 @@
     $('stop').disabled = !!stopRequested;
     $('discard').hidden = !draft;
     $('discard').disabled = blocked;
-    $('apply').hidden = !complete || !!draft?.pending;
+    $('apply').hidden = !complete || !!draft?.pending || scanning || busy === 'apply';
     $('apply').disabled = blocked || !selected;
     $('apply').textContent = '核对并移动（' + selected + '）';
-    $('next').hidden = !complete;
+    $('next').hidden = $('apply').hidden;
     $('next').disabled = blocked || !!selected || !!(draft?.reviewing && waiting === rows.length && !draft.deferred.length);
     $('next').textContent = more ? '下一批' : later ? '复审暂存项' : '完成本轮';
     $('undo-batch').disabled = blocked;
     $('list').inert = blocked;
+    if (finished) status('本轮已完成。' + describeMoves(finished), 'ok');
+    // 撤销只针对最近一批。来自其他轮次或其他来源夹的按钮留在历史区。
+    const latest = finished && lastBatch.length && lastBatch.every(item => Object.hasOwn(finished, item.id));
+    const undoHost = latest ? document.querySelector('.batch-actions') : historyStatusEl.parentElement;
+    if ($('undo-batch').parentElement !== undoHost) undoHost.append($('undo-batch'));
     proposals();
     BAF.review.render({ rows, folders, folderId: draft?.folderId, scanning, busy: blocked, reset, onChange: changed });
     reset = false;
+  }
+
+  function describeMoves(completed) {
+    const { moved, folders, removed } = org.summary(completed);
+    const details = [];
+    if (moved) details.push(`已将 ${moved} 条视频移至 ${folders} 个收藏夹`);
+    if (removed) details.push(`${removed} 条仅移出原夹`);
+    return details.length ? details.join('，') + '。' : '';
   }
 
   async function next() {
@@ -568,8 +580,10 @@
     reset = true;
     if (mode === 'finished') {
       await org.discard(draft);
+      finished = draft.completed;
       draft = null;
-      status('本轮已完成，草稿已清除。已移动的视频可在操作历史中撤销。', 'ok');
+      if (!finished) status('本轮已完成，可在操作历史中查看移动记录。', 'ok');
+      window.scrollTo(0, 0);
       return;
     }
     org.setThreshold(draft, draft.threshold);

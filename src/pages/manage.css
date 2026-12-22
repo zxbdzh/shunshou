@@ -3,12 +3,25 @@
 
 .page-manage [hidden] { display: none !important; }
 
+/* 保留原有导航与配色，给列表和展开的改投面板留出空间。 */
+.page-manage .topbar { justify-content: start; padding-block: 14px; }
+.page-manage .topbar h1 { font-size: 18px; }
+.page-manage .topbar-sub { margin: 0; font-size: 13px; color: var(--baf-muted); }
+.page-manage .sec { padding-top: 12px; margin-bottom: 20px; scroll-margin-top: 60px; }
+.page-manage .card { padding: 14px 16px; }
+.page-manage .btn { padding: 5px 12px; }
+.page-manage .ctl select, .page-manage .rv-search { padding-block: 6px; }
+@media (min-width: 761px) {
+  .page-manage .side { width: 164px; padding: 16px 10px; gap: 18px; }
+  .page-manage main { padding-inline: 24px; }
+  .page-manage .topbar { margin-inline: -24px; padding-inline: 24px; }
+}
 /* ---------- 批量整理工具区 ---------- */
 
 /* 表单按「标签在上、控件在下」排，四项对齐同一基线，窄屏再折成两列 */
 .page-manage .toolbar {
   display: grid;
-  grid-template-columns: minmax(200px, 1fr) 128px 128px auto;
+  grid-template-columns: minmax(0, 1fr) 110px 110px auto;
   gap: 10px 12px;
   align-items: end;
 }
@@ -31,22 +44,34 @@
 .page-manage .toolbar-actions { display: flex; gap: 8px; }
 .page-manage .toolbar-actions:not(:has(button:not([hidden]))) { display: none; }
 @media (min-width: 961px) {
-  .page-manage .toolbar:not(:has(button:not([hidden]))) { grid-template-columns: minmax(0, 1fr) 128px 128px; }
+  .page-manage .toolbar:not(:has(button:not([hidden]))) { grid-template-columns: minmax(0, 1fr) 110px 110px; }
 }
 .page-manage .ctl { min-width: 0; }
 .page-manage .rv-body, .page-manage .rv-group-head { overflow-wrap: anywhere; }
 
+/* 放在整理区末尾占据真实高度：能看到最后一行，也不会跟进历史区。 */
 .page-manage .batch-foot {
+  position: sticky;
+  bottom: 8px;
+  z-index: 3;
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  justify-content: space-between;
-  gap: 8px 12px;
-  margin-top: 12px;
+  gap: 8px 16px;
+  margin-top: 10px;
+  padding: 10px 16px;
+  background: var(--baf-surface);
+  border: 1px solid var(--baf-line);
+  border-radius: var(--baf-r-md);
+  box-shadow: var(--baf-shadow);
 }
-
-.page-manage .progress-text { font-size: 13px; color: var(--baf-muted); }
+.page-manage .batch-info { flex: 1 1 240px; min-width: 0; overflow-wrap: anywhere; }
+.page-manage #batch-status { margin: 0; }
+.page-manage .batch-info .bar { margin-top: 6px; }
+.page-manage .progress-text { font-size: 13px; font-variant-numeric: tabular-nums; }
 .page-manage .batch-actions { display: flex; flex-wrap: wrap; gap: 8px; }
+.page-manage .batch-actions:not(:has(button:not([hidden]))) { display: none; }
+.page-manage #report :is(button, input, .rv-panel, .rv-row) { scroll-margin-block: 72px 100px; }
 
 .page-manage #proposals:empty { display: none; }
 .page-manage #proposals:not(:empty) { margin-top: 12px; }
@@ -84,7 +109,7 @@
 
 .page-manage .hist-head { display: flex; align-items: center; gap: 12px; }
 .page-manage .hist-head > .status { flex: 1; min-width: 0; margin: 0; }
-.page-manage .hist-head:not(:has(button[hidden])) ~ .hist { margin-top: 12px; }
+.page-manage .hist-head:has(button:not([hidden]), .status:not(:empty)) ~ .hist { margin-top: 12px; }
 .page-manage .hist .sub { overflow-wrap: anywhere; }
 
 /* ---------- 行审阅 ---------- */
@@ -94,11 +119,10 @@
   flex-wrap: wrap;
   align-items: center;
   gap: 8px 12px;
-  padding-bottom: 12px;
+  justify-content: space-between;
+  padding-bottom: 8px;
   border-bottom: 1px solid var(--baf-line);
 }
-
-.page-manage .rv-summary { flex: 1; min-width: 180px; font-size: 13px; color: var(--baf-muted); }
 
 /* 查看方式：分段控件，选中项用卡片底色抬起，不靠加粗区分 */
 .page-manage .rv-views {
@@ -144,9 +168,9 @@
 .page-manage .rv-row {
   display: grid;
   grid-template-columns: auto 64px minmax(0, 1fr) auto;
-  gap: 12px;
+  gap: 8px 12px;
   align-items: start;
-  padding: 12px 0;
+  padding: 10px 0;
   border-bottom: 1px solid var(--baf-line);
 }
 
@@ -208,7 +232,7 @@
   flex-wrap: wrap;
   align-items: baseline;
   gap: 2px 6px;
-  margin-top: 6px;
+  margin-top: 3px;
   font-size: 13px;
   color: var(--baf-muted);
 }
@@ -216,7 +240,22 @@
 .page-manage .rv-ai-label { font-size: 12px; }
 .page-manage .rv-ai strong { color: var(--baf-text); font-weight: 600; }
 .page-manage .rv-score { font-variant-numeric: tabular-nums; }
-.page-manage .rv-reason { flex-basis: 100%; }
+.page-manage .rv-reason { overflow-wrap: anywhere; }
+.page-manage .rv-target.is-route { color: var(--baf-brand-text); }
+.page-manage .is-route + .is-manual { display: none; }
+.page-manage .rv-route-count { color: var(--baf-muted); font-variant-numeric: tabular-nums; }
+
+@media (prefers-reduced-motion: no-preference) {
+  .page-manage .rv-row.is-new { animation: rv-enter .22s var(--baf-ease); }
+  .page-manage .rv-row.is-flash { animation: rv-flash 1.8s ease-out; }
+  .page-manage .rv-row.is-leaving { animation: rv-leave 1.4s ease-in forwards; }
+}
+@keyframes rv-enter { from { opacity: 0; transform: translateY(5px); } }
+@keyframes rv-flash { 0%, 50% { background: var(--baf-brand-soft); } }
+@keyframes rv-leave {
+  0%, 84% { background: var(--baf-brand-soft); }
+  to { opacity: 0; transform: translateY(-5px); }
+}
 
 .page-manage .rv-target { margin-top: 4px; font-size: 13px; color: var(--baf-muted); }
 .page-manage .rv-target.is-manual { color: var(--baf-brand-text); }
@@ -228,20 +267,24 @@
 /* 改投面板：只换底色不描边，避免和行底的分隔线贴在一起出现两条线 */
 .page-manage .rv-panel {
   grid-column: 1 / -1;
-  padding: 12px;
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  align-items: center;
+  gap: 8px 14px;
+  min-width: 0;
+  padding: 10px 12px;
   border-radius: var(--baf-r-sm);
   background: var(--baf-ground);
 }
 
-.page-manage .rv-panel-label { margin-bottom: 6px; font-size: 12px; color: var(--baf-muted); }
-.page-manage .rv-panel-label + .rv-search,
-.page-manage .rv-chips + .rv-panel-label { margin-top: 12px; }
+.page-manage .rv-panel-label { font-size: 12px; color: var(--baf-muted); }
 
 .page-manage .rv-chips,
 .page-manage .rv-results { display: flex; flex-wrap: wrap; gap: 6px; }
 
 /* 收藏夹多的时候只让结果区自己滚，不把整行撑长 */
-.page-manage .rv-results { max-height: 168px; overflow-y: auto; margin-top: 8px; }
+.page-manage .rv-results { grid-column: 2; max-height: 140px; overflow-y: auto; }
+.page-manage .rv-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
 
 /* 面板底色和全局输入框底色相同，这里换成卡片底色才分得开 */
 .page-manage .rv-search { background: var(--baf-surface); }
@@ -274,15 +317,28 @@
   .page-manage .toolbar { grid-template-columns: repeat(2, minmax(0, 1fr)); }
   .page-manage .ctl-folder,
   .page-manage .toolbar-actions { grid-column: 1 / -1; }
-  .page-manage .toolbar-actions button { flex: 1; }
+  .page-manage .toolbar-actions { justify-content: flex-end; }
+  .page-manage .toolbar-actions #scan { flex: 1; }
   .page-manage .rv-views { flex-wrap: wrap; }
-  .page-manage .rv-panel { min-width: 0; }
-  .page-manage .rv-chip { max-width: 100%; white-space: normal; overflow-wrap: anywhere; }
-  .page-manage .confirm-line { flex-wrap: wrap; }
-  .page-manage .confirm-line strong { max-width: 100%; }
 
   /* 窄屏把操作按钮挪到第二行，标题才不会被挤成一列 */
   .page-manage .rv-row { grid-template-columns: auto 56px minmax(0, 1fr); }
   .page-manage .rv-cover { width: 56px; }
   .page-manage .rv-actions { grid-column: 1 / -1; }
+}
+
+@media (max-width: 600px) {
+  .page-manage .topbar-sub { display: none; }
+  .page-manage .card, .page-manage .batch-foot { padding: 10px 12px; }
+  .page-manage .batch-actions { width: 100%; }
+  .page-manage .batch-actions button { flex: auto; }
+  .page-manage #report :is(button, input, .rv-panel, .rv-row) { scroll-margin-bottom: 148px; }
+  .page-manage .rv-panel { display: flex; flex-direction: column; align-items: stretch; gap: 6px; }
+  .page-manage .rv-view { padding-inline: 7px; }
+  .page-manage .rv-bulk { flex-wrap: wrap; }
+  /* 复选框独占一列，长标题与去向共用右列，不再互相挤压。 */
+  .page-manage .confirm-line { display: grid; grid-template-columns: minmax(0, 1fr); gap: 3px 10px; }
+  .page-manage label.confirm-line { grid-template-columns: auto minmax(0, 1fr); }
+  .page-manage .confirm-line input { grid-row: span 2; align-self: start; margin-top: 3px; }
+  .page-manage .confirm-line strong { max-width: none; }
 }

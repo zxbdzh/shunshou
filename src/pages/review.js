@@ -1,9 +1,11 @@
 // 管理页的行审阅界面：只展示当前这一批并收集用户的判断。
 // 不保存草稿、不调用接口、不写历史；用户改动直接写回 row，再由 onChange() 通知调用方刷新。
 (function () {
-  const state = { view: '', openKey: null, query: '' };
+  const state = { view: '', openKey: null, query: '', mark: null };
   let last = null;
-
+  let markTimer = 0;
+  // 逐条分类时行对象是同一个，重画整张列表也能认出哪一行是新来的
+  const seen = new WeakSet();
   function el(tag, className, text) {
     const node = document.createElement(tag);
     if (className) node.className = className;
@@ -40,11 +42,49 @@
   const movable = row => editable(row) && !row.kept && !!targetOf(row) && !!row.aid;
   const pending = row => !row.done && !row.kept && !row.selected;
 
+  const folderOf = (ctx, id) => ctx.folders.find(f => String(f.id) === String(id));
+
+  // 待判断中先展示去向再移出；其他视图里跟到改投后的分组。新操作会取消旧反馈。
+  function showMark(host, ctx) {
+    const marked = host.querySelector('.is-leaving, .is-flash');
+    if (!marked) return;
+    marked.scrollIntoView({ block: 'nearest' });
+    marked.querySelector('.rv-btn')?.focus({ preventScroll: true });
+    markTimer = setTimeout(() => {
+      // 提示结束只更新这一行；整批重画会让已经移到下一条的键盘焦点丢失。
+      const { leaving } = state.mark;
+      state.mark = null;
+      if (!leaving) {
+        marked.classList.remove('is-flash');
+        marked.querySelector('.is-route').remove();
+        return;
+      }
+      const list = marked.parentElement;
+      const next = marked.nextElementSibling || marked.previousElementSibling;
+      const focused = marked.contains(document.activeElement);
+      marked.remove();
+      if (!next) list.replaceWith(buildList(ctx.rows, ctx));
+      if (focused) (next || host.querySelector('.rv-empty')).querySelector('.rv-btn').focus({ preventScroll: true });
+    }, state.mark.leaving ? 1400 : 1800);
+  }
+
+  function clearMark() {
+    clearTimeout(markTimer);
+    state.mark = null;
+  }
+
+  // 本批里已选、且去向是某个夹的条数；只数本批，不推算 B 站收藏夹的真实数量
+  const pickedFor = (rows, id) => rows.filter(r => r.selected && movable(r) && String(r.target?.folderId) === String(id)).length;
+
   function pick(row, folder, ctx) {
-    row.target = {
-      folderId: folder.folderId != null ? folder.folderId : folder.id,
-      folderTitle: folder.folderTitle != null ? folder.folderTitle : folder.title
-    };
+    const id = folder.folderId != null ? folder.folderId : folder.id;
+    const title = folder.folderTitle != null ? folder.folderTitle : folder.title;
+    // 去向写「改投前 → 改投后」；这条原来没有目标时，起点就是正在整理的原夹
+    const prev = row.target;
+    const fromId = prev ? prev.folderId : ctx.folderId;
+    const fromTitle = prev ? prev.folderTitle : (folderOf(ctx, ctx.folderId)?.title || '原收藏夹');
+    const before = { from: pickedFor(ctx.rows, fromId), to: pickedFor(ctx.rows, id) };
+    row.target = { folderId: id, folderTitle: title };
     row.kept = false;
     row.selected = true; // 手动选了目标就等于要移动
     row.manual = true;
@@ -52,6 +92,11 @@
     row.duplicate = false; // 换了目标夹，旧的重复标记不再适用
     state.openKey = null;
     state.query = '';
+    state.mark = {
+      row, leaving: state.view === 'pending', fresh: true,
+      from: { id: fromId, title: fromTitle, before: before.from, after: pickedFor(ctx.rows, fromId) },
+      to: { id, title, before: before.to, after: pickedFor(ctx.rows, id) }
+    };
     ctx.onChange();
   }
 
@@ -127,6 +172,19 @@
     return panel;
   }
 
+  // 改投后的去向：写明从哪到哪、还没移动；两夹只报本批已选条数的变化
+  function routeLine() {
+    const { from, to } = state.mark;
+    const node = el('div', 'rv-target is-route');
+    node.setAttribute('role', 'status');
+    const same = String(from.id) === String(to.id);
+    node.append(el('strong', null, same ? `已选「${to.title}」` : `${from.title} → ${to.title}`), el('span', null, ' · 待确认'));
+    const changes = (same ? [to] : [from, to]).filter(f => f.before !== f.after)
+      .map(f => `「${f.title}」${f.before} → ${f.after} 条`);
+    if (changes.length) node.append(el('div', 'rv-route-count', '本批已选' + changes.join('，')));
+    return node;
+  }
+
   function buildRow(row, ctx) {
     const li = el('li', 'rv-row');
     const canEdit = ctx.editable && editable(row);
@@ -134,7 +192,10 @@
     const suggestion = row.suggestion;
     // 目标夹和 AI 建议不是同一个时，AI 的把握只属于它自己那行，不跟着新目标走
     const manualTarget = !!row.target && (!suggestion || String(row.target.folderId) !== String(suggestion.folderId));
-
+    const marked = state.mark?.row === row;
+    if (marked) li.classList.add(state.mark.leaving ? 'is-leaving' : 'is-flash');
+    if (ctx.scanning && !seen.has(row)) li.classList.add('is-new');
+    seen.add(row);
     const check = el('input', 'rv-check');
     check.type = 'checkbox';
     check.checked = !!row.selected && !row.kept;
@@ -150,7 +211,7 @@
     body.appendChild(el('div', 'rv-title', row.title || '（无标题）'));
 
     const tags = el('div', 'rv-tags');
-    if (row.done) tags.appendChild(el('span', 'rv-tag ok', '已移动'));
+    if (row.done) tags.appendChild(el('span', 'rv-tag ok', row.removeOnly ? '仅移出原夹' : '已移动'));
     if (row.unknown) tags.appendChild(el('span', 'rv-tag warn', '状态不明'));
     if (row.kept) tags.appendChild(el('span', 'rv-tag', '留在原夹'));
     if (row.duplicate) tags.appendChild(el('span', 'rv-tag warn', '目标夹已有这个视频'));
@@ -167,7 +228,7 @@
       if (suggestion.reason) ai.appendChild(el('div', 'rv-reason', suggestion.reason));
       body.appendChild(ai);
     }
-
+    if (marked) body.appendChild(routeLine());
     if (row.kept) {
       body.appendChild(el('div', 'rv-target', '留在原夹，不移动'));
     } else if (manualTarget) {
@@ -179,10 +240,15 @@
     const actions = el('div', 'rv-actions');
     const open = canEdit && state.openKey != null && keyOf(row) === state.openKey;
     const retarget = button(open ? '收起' : '改投', 'btn rv-btn', () => {
+      clearMark();
       state.openKey = open ? null : keyOf(row);
       state.query = '';
       ctx.rerender();
-      if (!open) document.querySelector('.rv-search')?.focus({preventScroll: true});
+      if (!open) {
+        // 底栏会覆盖末行新展开的面板，先让结果区进入可视范围。
+        document.querySelector('.rv-panel')?.scrollIntoView({ block: 'nearest' });
+        document.querySelector('.rv-search')?.focus();
+      }
     });
     retarget.disabled = !canEdit;
     actions.appendChild(retarget);
@@ -244,11 +310,15 @@
 
   function buildList(rows, ctx) {
     if (state.view === 'group') return buildGroups(rows, ctx);
-    // 扫描中整批还没齐，先把已扫到的逐条都摆出来，不按「待判断」筛掉已经默认勾选的行
-    const visible = state.view === 'pending' && !ctx.scanning ? rows.filter(pending) : rows;
+    // 刚改投的那条已不算待判断，多留一会儿让用户看清去向再移出。
+    const filtering = state.view === 'pending';
+    const visible = filtering
+      ? rows.filter(row => pending(row) || state.mark?.row === row)
+      : rows;
     if (!visible.length) {
       const empty = el('div', 'rv-empty', '这一批没有待判断的条目。');
       empty.appendChild(button('看全部', 'btn rv-btn', () => {
+        clearMark();
         state.view = 'all';
         ctx.rerender();
       }));
@@ -262,8 +332,6 @@
   function buildHead(rows, ctx) {
     const head = el('div', 'rv-head');
     const pendingCount = rows.filter(pending).length;
-    const moveCount = rows.filter(row => row.selected && movable(row)).length;
-    head.appendChild(el('div', 'rv-summary', `共 ${rows.length} 条 · 待判断 ${pendingCount} 条 · 预计移动 ${moveCount} 条`));
 
     const views = el('div', 'rv-views');
     views.setAttribute('role', 'group');
@@ -271,6 +339,7 @@
     for (const [id, text, count] of [['pending', '待判断', pendingCount], ['all', '全部', rows.length], ['group', '按目标夹', rows.length]]) {
       const item = button(`${text} ${count}`, 'rv-view', () => {
         state.view = id;
+        clearMark();
         state.openKey = null;
         ctx.rerender();
       });
@@ -284,12 +353,17 @@
     head.appendChild(views);
 
     const bulk = el('div', 'rv-bulk');
-    const disabled = !ctx.editable || !rows.some(movable);
-    const all = button('全选本批', 'btn rv-btn', () => setAll(rows, true, ctx));
-    const none = button('取消全选', 'btn rv-btn', () => setAll(rows, false, ctx));
-    all.disabled = disabled;
-    none.disabled = disabled;
-    bulk.append(all, none);
+    // 「待判断」只动当前看得见的行；「全部 / 按目标夹」才是整批，隐藏行不会被取消或改动
+    const filtered = state.view === 'pending';
+    const scope = filtered ? rows.filter(pending) : rows;
+    const all = button(filtered ? '全选待判断' : '全选本批', 'btn rv-btn', () => setAll(scope, true, ctx));
+    all.disabled = !ctx.editable || !scope.some(row => !row.selected && movable(row));
+    bulk.appendChild(all);
+    if (!filtered) {
+      const none = button('取消本批全选', 'btn rv-btn', () => setAll(scope, false, ctx));
+      none.disabled = !ctx.editable || !scope.some(row => row.selected && movable(row));
+      bulk.appendChild(none);
+    }
     head.appendChild(bulk);
     return head;
   }
@@ -304,6 +378,7 @@
       folders: Array.isArray(last.folders) ? last.folders : [],
       folderId: last.folderId,
       editable: !last.busy,
+      rows,
       scanning: !!last.scanning,
       onChange: typeof last.onChange === 'function' ? last.onChange : () => {},
       rerender: draw
@@ -313,6 +388,10 @@
     host.hidden = rows.length === 0;
     if (!rows.length) return;
     host.append(buildHead(rows, ctx), buildList(rows, ctx));
+    if (state.mark?.fresh) {
+      state.mark.fresh = false;
+      showMark(host, ctx);
+    }
 
     if (keepFocus) {
       const input = host.querySelector('.rv-search');
@@ -326,7 +405,10 @@
   function render(opts) {
     last = opts || {};
     const rows = Array.isArray(last.rows) ? last.rows : [];
-    if (last.reset || !state.view) {
+    // 勾选、改门槛、开始执行或切换批次后，上一笔的计数和动画都不再适用。
+    if (!state.mark?.fresh || last.busy || last.reset) clearMark();
+    // 暂停后可能在「待判断」或分组里，续扫时高亮的视图也要和实际显示的整批一致。
+    if (last.scanning || last.reset || !state.view) {
       state.view = !last.scanning && rows.some(pending) ? 'pending' : 'all';
       state.openKey = null;
       state.query = '';
