@@ -57,7 +57,7 @@ test('换服务时清空旧密钥，不把它带去新主机', () => {
   const current = { protocol: 'chat', baseUrl: 'https://api.deepseek.com/v1', apiKey: 'sk-old', model: 'deepseek-chat' };
   assert.equal(services.detect(current), 'deepseek');
   // 自定义保持原样
-  assert.deepEqual(services.applyProvider(current, 'custom'), current);
+  assert.deepEqual({ ...services.applyProvider(current, 'custom') }, current);
 
   const next = services.applyProvider(current, 'claude');
   assert.equal(next.protocol, 'anthropic');
@@ -200,6 +200,7 @@ test('连接失败和测试时切换服务都不写设置，重新测试成功�
   ai.callModel = async () => { throw Object.assign(new Error('private'), { status: 401 }); };
   await get('testSave').click();
   assert.equal(saved.length, 0);
+  assert.match(get('testResult').textContent, /连接失败.*密钥/);
   assert.doesNotMatch(get('testResult').textContent, /private/);
   ai.callModel = async () => {
     get('provider').value = 'openai';
@@ -209,11 +210,13 @@ test('连接失败和测试时切换服务都不写设置，重新测试成功�
   await get('testSave').click();
   assert.equal(get('apiKey').value, '');
   assert.equal(saved.length, 0);
+  assert.match(get('testResult').textContent, /测试期间.*没有保存/);
   ai.callModel = async () => {};
   get('apiKey').value = 'new';
   get('apiKey').input();
   await get('testSave').click();
   assert.equal(saved.length, 1);
+  assert.match(get('testResult').textContent, /测试通过并已保存/);
   assert.equal(saved[0].apiKey, 'new');
   assert.equal(saved[0].baseUrl, 'https://api.openai.com/v1');
 });
