@@ -57,35 +57,17 @@ test('建议留在原收藏夹的行不勾选', async () => {
   assert.equal(rows[0].error, '已经在这个收藏夹');
 });
 
-test('只移动勾选且有建议的行，参数带原夹和目标夹', async () => {
-  const batch = loadBatch();
-  const calls = [];
-  const rows = [
-    { aid: 1, title: 'a', selected: true, fromFolderId: 5, suggestion: { folderId: 9 } },
-    { aid: 2, title: 'b', selected: false, fromFolderId: 5, suggestion: { folderId: 9 } },
-    { aid: 3, title: 'c', selected: true, fromFolderId: 5, suggestion: null }
-  ];
-  const results = await batch.runMoves(rows, async payload => calls.push(payload), { intervalMs: 0 });
-  assert.equal(calls.length, 1);
-  assert.equal(calls[0].aid, 1);
-  assert.equal(calls[0].addMediaIds[0], 9);
-  assert.equal(calls[0].delMediaIds[0], 5);
-  assert.equal(results.length, 1);
-  assert.equal(results[0].ok, true);
-});
-
-test('移动失败的行保留错误信息', async () => {
-  const batch = loadBatch();
-  const rows = [{ aid: 1, selected: true, fromFolderId: 5, suggestion: { folderId: 9 } }];
-  const results = await batch.runMoves(
-    rows,
-    async () => {
-      throw new Error('风控');
-    },
-    { intervalMs: 0 }
-  );
-  assert.equal(results[0].ok, false);
-  assert.equal(results[0].error, '风控');
+test('独立门槛只预选达标的去向，不把请求失败送去归组', async () => {
+  let calls = 0;
+  const rows = await loadBatch().buildReport([{id: 1}, {id: 2}, {id: 3}], async () => {
+    const n = calls++;
+    if (n === 2) throw new Error('服务不可用');
+    return n ? [] : suggest();
+  }, { folderId: 5, threshold: 0.95, intervalMs: 0 });
+  assert.equal(rows[0].selected, false);
+  assert.equal(rows[0].target.folderId, 9);
+  assert.equal(rows[1].unmatched, true);
+  assert.equal(rows[2].unmatched, undefined);
 });
 
 test('shouldStop 为真时提前结束', async () => {
