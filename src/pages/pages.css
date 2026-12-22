@@ -402,15 +402,15 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--baf-brand-text); o
 .demo-cand.best { border-color: var(--baf-brand); }
 .demo-cand-top { display: flex; align-items: center; gap: 8px; }
 .demo-cand-title { font-weight: 600; }
-.demo-cand-pct { margin-left: auto; color: var(--baf-brand-text); font-weight: 600; }
-.demo-badge {
-  font-size: 12px; padding: 0 6px; border-radius: var(--baf-r-sm);
-  background: var(--baf-brand-soft); color: var(--baf-brand-text);
-}
+#connection summary, .demo-note summary { font-size: 13px; color: var(--baf-brand-text); cursor: pointer; }
+#connection[open] summary { margin-bottom: 12px; }
+#saveAdvanced { margin-top: 14px; }
+#testResult, .topbar-actions { min-width: 0; overflow-wrap: anywhere; }
+.topbar h1 { flex: none; }
 .demo-cand-reason { display: block; margin-top: 2px; color: var(--baf-muted); }
 .demo-done { margin: 12px 0 6px; color: var(--baf-ok); font-weight: 600; }
 .demo-note { margin: 10px 0 0; font-size: 13px; color: var(--baf-muted); }
-.demo-actions { display: flex; gap: 8px; margin-top: 14px; }
+.demo-actions { display: flex; flex-wrap: wrap; gap: 8px; margin-top: 14px; }
 
 /* 进阶设置：折叠卡，默认收起，把不常改的项收在一起 */
 details.adv { padding: 0; }

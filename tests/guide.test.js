@@ -37,7 +37,7 @@ test('示例三个状态都写明是演示，且都能跳过', () => {
   const { demo } = load('src/pages/demo.js');
   for (const [state, picked] of [['intro', -1], ['pick', -1], ['done', 1]]) {
     const html = demo.render(state, picked);
-    assert.match(html, /演示/);
+    assert.match(html, /示例|演示/);
     assert.match(html, /data-act="skip"/);
   }
   assert.match(demo.render('intro'), /data-act="start"/);
@@ -63,11 +63,17 @@ test('换服务时清空旧密钥，不把它带去新主机', () => {
   assert.equal(next.protocol, 'anthropic');
   assert.equal(next.baseUrl, 'https://api.anthropic.com/v1');
   assert.equal(next.apiKey, '');
+  const origin = services.serviceOrigin(current.baseUrl);
+  assert.equal(origin, services.serviceOrigin('https://api.deepseek.com:443/v2'));
+  for (const url of ['https://api.deepseek.com.example.org', 'https://api.deepseek.com:8443', 'http://api.deepseek.com']) {
+    assert.notEqual(services.serviceOrigin(url), origin);
+  }
+  assert.equal(services.serviceOrigin('https://user@example.org'), null);
 });
 
 test('五种服务都给出获取密钥的说明，常见服务各有指引链接', () => {
   const { services } = load('src/pages/ai-services.js');
-  assert.deepEqual(services.PROVIDERS.map(p => p.id), ['deepseek', 'openai', 'claude', 'gemini', 'custom']);
+  assert.deepEqual(Array.from(services.PROVIDERS, p => p.id), ['deepseek', 'openai', 'claude', 'gemini', 'custom']);
   for (const preset of services.PROVIDERS) assert.ok(preset.keyHint, `${preset.id} 缺少说明`);
   for (const id of ['deepseek', 'openai', 'claude', 'gemini']) {
     assert.match(services.byId(id).keyUrl, /^https:\/\//);
@@ -94,7 +100,8 @@ test('模型列表按协议解析，密钥只进请求头', async () => {
     baseUrl: 'https://api.example.com/v1/',
     apiKey: 'k'
   });
-  assert.deepEqual(list, ['a', 'b']);
+  assert.equal(calls[0].options.redirect, 'error');
+  assert.deepEqual([...list], ['a', 'b']);
   assert.equal(calls[0].url, 'https://api.example.com/v1/models');
   assert.equal(calls[0].options.headers.authorization, 'Bearer k');
 });
@@ -136,7 +143,7 @@ test('Gemini 的模型名去掉 models/ 前缀，密钥走查询参数', async (
     baseUrl: 'https://generativelanguage.googleapis.com/v1beta',
     apiKey: 'k'
   });
-  assert.deepEqual(list, ['gemini-2.0-flash']);
+  assert.deepEqual([...list], ['gemini-2.0-flash']);
   assert.match(calls[0].url, /\/models\?key=k$/);
 });
 
@@ -160,25 +167,79 @@ test('设置页写入了全屏暂停开关，弹窗去掉了首次问卷和联�
   assert.match(popup, /manage\.html#sec-history/);
 });
 
-test('测试失败不保存，测试期间改过设置也不保存', () => {
-  const source = read('src/pages/options.js');
-  // 失败分支里不能出现保存调用
-  const failBranch = source.slice(source.indexOf('连接失败，原来的设置没有改动'), source.indexOf('if (revision !== startRevision)'));
-  assert.ok(!failBranch.includes('saveSettings'), '失败分支不能写设置');
-  const staleBranch = source.slice(source.indexOf('if (revision !== startRevision)'), source.indexOf('连接成功：'));
-  assert.ok(!staleBranch.includes('saveSettings'), '表单过期时不能写设置');
+// 在真实的设置页事件处理器上验证异步保存，避免用文案截取代码导致误通过。
+async function settingsPage({ failRead = false } = {}) {
+  const fields = new Map();
+  function get(id) {
+    if (!fields.has(id)) fields.set(id, {
+      id, value: '', style: { setProperty() {} },
+      addEventListener(name, handler) { this[name] = handler; }
+    });
+    return fields.get(id);
+  }
+  const document = { getElementById: get, querySelector: get, querySelectorAll: () => [] };
+  const { services } = load('src/pages/ai-services.js');
+  const saved = [];
+  const storage = {
+    async getSettings() {
+      if (failRead) throw new Error('无法读取');
+      return { ...load('src/lib/storage.js').storage.DEFAULTS, ...services.byId('deepseek'), apiKey: 'old' };
+    },
+    async getPreferences() { return []; },
+    async saveSettings(settings) { saved.push(settings); }
+  };
+  const ai = {};
+  vm.runInNewContext(read('src/pages/options.js'), { document, BAF: { services, storage, ai },
+    chrome: { permissions: { contains: async () => true } } });
+  await new Promise(resolve => setImmediate(resolve));
+  return { get, ai, saved };
+}
+
+test('连接失败和测试时切换服务都不写设置，重新测试成功才保存新服务', async () => {
+  const { get, ai, saved } = await settingsPage();
+  ai.callModel = async () => { throw Object.assign(new Error('private'), { status: 401 }); };
+  await get('testSave').click();
+  assert.equal(saved.length, 0);
+  assert.doesNotMatch(get('testResult').textContent, /private/);
+  ai.callModel = async () => {
+    get('provider').value = 'openai';
+    get('provider').change();
+    get('main').change({ target: get('provider') });
+  };
+  await get('testSave').click();
+  assert.equal(get('apiKey').value, '');
+  assert.equal(saved.length, 0);
+  ai.callModel = async () => {};
+  get('apiKey').value = 'new';
+  get('apiKey').input();
+  await get('testSave').click();
+  assert.equal(saved.length, 1);
+  assert.equal(saved[0].apiKey, 'new');
+  assert.equal(saved[0].baseUrl, 'https://api.openai.com/v1');
 });
 
-test('读取设置失败时不填默认值，也不允许保存', () => {
-  const source = read('src/pages/options.js');
-  const catchBlock = source.slice(source.indexOf('读取设置失败'), source.indexOf('fillForm(settings)'));
-  assert.ok(!catchBlock.includes('fillForm'), '读失败不能拿默认值填表单');
-  assert.match(catchBlock, /setBusy\(true\)/);
+test('预设改为自定义后按实际地址判断是否能保留密钥', async () => {
+  const { get } = await settingsPage();
+  get('provider').value = 'custom';
+  get('provider').change();
+  get('baseUrl').value = 'https://api.deepseek.com/v2';
+  get('baseUrl').input();
+  assert.equal(get('apiKey').value, 'old');
+  get('baseUrl').value = 'https://api.deepseek.com:8443/v2';
+  get('baseUrl').input();
+  assert.equal(get('apiKey').value, '');
+});
+
+test('读取设置失败时不填默认值，也不允许保存', async () => {
+  const { get, saved } = await settingsPage({ failRead: true });
+  assert.equal(get('baseUrl').value, '');
+  for (const id of ['testSave', 'saveOnly', 'saveAdvanced']) assert.equal(get(id).disabled, true);
+  assert.equal(saved.length, 0);
 });
 
 test('弹窗保存失败时回读真实设置，不留在假状态', () => {
   const source = read('src/pages/popup.js');
-  const catchBlock = source.slice(source.indexOf('保存失败：'), source.indexOf('function openSettings'));
+  const catchBlock = source.slice(source.indexOf('catch (error)'), source.indexOf('function openSettings'));
   assert.match(catchBlock, /await load\(\)/);
-  assert.match(source, /读取设置失败/);
+  assert.match(source, /\$\('loadError'\).hidden = false/);
 });

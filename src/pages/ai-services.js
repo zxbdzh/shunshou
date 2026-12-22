@@ -1,5 +1,5 @@
 // 设置页的 AI 服务引导：常见服务商的预设、换服务时的字段处理，以及模型列表读取。
-// 只请求用户自己填的接口地址；密钥只放进请求头，不写进提示或日志。
+// 模型列表请求只发往选定的接口，不把服务端返回的错误原文展示在界面上。
 (function () {
   const PROVIDERS = [
     {
@@ -74,6 +74,15 @@
     };
   }
 
+  function serviceOrigin(address) {
+    try {
+      const url = new URL(address);
+      if (!['https:', 'http:'].includes(url.protocol) || url.username || url.password) return null;
+      return url.origin;
+    } catch {
+      return null;
+    }
+  }
   function joinUrl(baseUrl, path) {
     return String(baseUrl).replace(/\/+$/, '') + path;
   }
@@ -101,26 +110,21 @@
     return [...new Set(ids)].sort();
   }
 
-  // 读取这个服务可用的模型名。失败只报状态码和服务端一句说明，不回显密钥。
+  // 接口可能在报错中回显请求里的密钥，只报告状态码。
   async function listModels(config) {
     if (!config || !config.baseUrl) throw new Error('先填接口地址');
     if (!config.apiKey) throw new Error('先填这个服务的密钥');
     const { url, headers } = listRequest(config);
-    const res = await fetch(url, { headers, signal: AbortSignal.timeout(30000) });
+    const res = await fetch(url, { headers, redirect: 'error', signal: AbortSignal.timeout(30000) });
+    if (!res.ok) throw new Error(`读取模型列表失败（HTTP ${res.status}）`);
     const text = await res.text();
-    let json = null;
     try {
-      json = text ? JSON.parse(text) : null;
+      return parseModels(config.protocol, JSON.parse(text));
     } catch {
-      // 保留原文，下面统一按响应异常处理
+      throw new Error('没能读懂服务返回的模型列表');
     }
-    if (!res.ok) {
-      const detail = (json && (json.error?.message || json.message)) || text.slice(0, 200);
-      throw new Error(`读取模型列表失败（HTTP ${res.status}）${detail ? '：' + detail : ''}`);
-    }
-    return parseModels(config.protocol, json);
   }
 
   globalThis.BAF = globalThis.BAF || {};
-  globalThis.BAF.services = { PROVIDERS, byId, detect, applyProvider, listModels };
+  globalThis.BAF.services = { PROVIDERS, byId, detect, applyProvider, serviceOrigin, listModels };
 })();

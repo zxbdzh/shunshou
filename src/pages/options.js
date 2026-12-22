@@ -28,7 +28,27 @@
     });
   });
 
+  // 预设切到自定义时地址可能还没变。密钥跟随原站点，换域名、协议或端口就清空。
+  let keyOrigin;
+  function checkKeyOrigin() {
+    const origin = services.serviceOrigin($('baseUrl').value);
+    if ($('apiKey').value && (!origin || origin !== keyOrigin)) {
+      $('apiKey').value = '';
+      setTestResult('服务地址已更换，请填写新服务的密钥。');
+    }
+    keyOrigin = origin;
+  }
+  $('apiKey').addEventListener('input', () => {
+    keyOrigin = services.serviceOrigin($('baseUrl').value);
+  });
+  $('baseUrl').addEventListener('input', () => {
+    $('provider').value = 'custom';
+    $('modelList').textContent = '';
+    syncProviderHint();
+    checkKeyOrigin();
+  });
   function readForm() {
+    checkKeyOrigin();
     const provider = document.querySelector('input[name=webProvider]:checked');
     return {
       protocol: $('protocol').value,
@@ -40,7 +60,7 @@
       pauseOnFullscreenChoice: $('pauseOnFullscreenChoice').checked,
       captureComments: $('captureComments').checked,
       allowNewFolder: $('allowNewFolder').checked,
-      // 首次问卷已取消：开关只有开和关两态，保存时把旧的 ask 一并落成 off
+      // 旧版尚未回答的 ask 沿用未开启的行为。
       nativeFavorite: $('nativeFavorite').checked ? 'on' : 'off',
       webProvider: provider ? provider.value : 'off',
       webTavilyKey: $('webTavilyKey').value.trim(),
@@ -87,11 +107,13 @@
 
   $('provider').addEventListener('change', () => {
     const id = $('provider').value;
+    $('connection').open = id === 'custom';
     if (id !== 'custom') {
       // 换服务就换协议、地址和模型名；密钥必须清空，不能把旧密钥发到新主机
       const next = services.applyProvider(readForm(), id);
       $('protocol').value = next.protocol;
       $('baseUrl').value = next.baseUrl;
+      keyOrigin = services.serviceOrigin(next.baseUrl);
       $('model').value = next.model;
       $('apiKey').value = '';
       $('modelList').textContent = '';
@@ -101,9 +123,10 @@
   });
 
   async function loadModels() {
+    const start = revision;
     const form = readForm();
     if (!form.baseUrl) {
-      setTestResult('先填接口地址', 'err');
+      setTestResult('请先选择 AI 服务，自定义服务还需要填接口地址。', 'err');
       return;
     }
     if (!form.apiKey) {
@@ -111,11 +134,13 @@
       return;
     }
     if (!(await ensurePermission(form.baseUrl))) return;
+    if (revision !== start) return;
     const btn = $('loadModels');
     btn.disabled = true;
     setTestResult('正在读取模型列表…');
     try {
       const models = await services.listModels(form);
+      if (revision !== start) return;
       const list = $('modelList');
       list.textContent = '';
       for (const id of models) {
@@ -126,7 +151,10 @@
       // 读取失败不挡手填：列表只是提示，模型名始终能自己写
       setTestResult(models.length ? `读到 ${models.length} 个模型，点输入框挑选，也可以继续手填` : '这个服务没返回模型列表，手填模型名即可', models.length ? 'ok' : '');
     } catch (error) {
-      setTestResult(`${error.message}。仍可手填模型名。`, 'err');
+      if (revision === start) {
+        const message = error.message.startsWith('读取模型列表失败') ? error.message : '暂时读不到模型列表';
+        setTestResult(message + '。也可以手填模型名。', 'err');
+      }
     } finally {
       btn.disabled = false;
     }
@@ -135,16 +163,9 @@
 
   // ---------- 权限 ----------
   // 模型域名由用户自己填，必须用可选权限，并且只能在点击的同一调用栈里申请。
-  function originPattern(baseUrl) {
-    try {
-      return `${new URL(baseUrl).origin}/*`;
-    } catch {
-      return null;
-    }
-  }
-
   async function ensurePermission(baseUrl) {
-    const pattern = originPattern(baseUrl);
+    const origin = services.serviceOrigin(baseUrl);
+    const pattern = origin && origin + '/*';
     if (!pattern) {
       setTestResult('接口地址格式不对，要带 http:// 或 https://。', 'err');
       return false;
@@ -165,8 +186,10 @@
     $('protocol').value = s.protocol;
     $('baseUrl').value = s.baseUrl;
     $('apiKey').value = s.apiKey;
+    keyOrigin = services.serviceOrigin(s.baseUrl);
     $('model').value = s.model;
-    $('provider').value = services.detect(s);
+    $('provider').value = s.baseUrl ? services.detect(s) : '';
+    $('connection').open = $('provider').value === 'custom';
     syncProviderHint();
     $('threshold').value = s.confidenceThreshold;
     syncThreshold();
@@ -194,6 +217,8 @@
   function markDirty(event) {
     if (event.target.id === 'prefSearch') return;
     revision += 1;
+    if (event.target.id !== 'baseUrl') setTestResult('');
+    if (['apiKey', 'protocol'].includes(event.target.id)) $('modelList').textContent = '';
     setStatus('有未保存的改动');
   }
   document.querySelector('main').addEventListener('input', markDirty);
@@ -205,11 +230,13 @@
     busy = value;
     $('testSave').disabled = value;
     $('saveOnly').disabled = value;
+    $('saveAdvanced').disabled = value;
   }
 
   async function saveForm(form, message) {
     try {
       await BAF.storage.saveSettings(form);
+      if (form.baseUrl && form.model) $('demo').hidden = true;
       setStatus(message, 'ok');
       return true;
     } catch (error) {
@@ -219,16 +246,18 @@
   }
 
   async function saveOnly() {
+    const start = revision;
     if (busy) return;
     const form = readForm();
     if (!form.baseUrl) {
-      setStatus('先填接口地址。', 'err');
-      $('baseUrl').focus();
+      setStatus('请先选择 AI 服务。', 'err');
+      $('provider').focus();
       return;
     }
     setBusy(true);
     try {
       if (!(await ensurePermission(form.baseUrl))) return;
+      if (revision !== start) return setStatus('设置有变动，请重新保存。', 'err');
       if (await saveForm(form, '已保存（未测试）')) setTestResult('已保存，未做连接测试');
     } finally {
       setBusy(false);
@@ -239,7 +268,7 @@
     if (busy) return;
     const form = readForm();
     if (!form.baseUrl || !form.model) {
-      setTestResult('先填接口地址和模型名', 'err');
+      setTestResult(form.baseUrl ? '请先选择或填写模型名。' : '请先选择 AI 服务，自定义服务还需要填接口地址。', 'err');
       return;
     }
     const startRevision = revision;
@@ -247,23 +276,28 @@
     setTestResult('正在连接…');
     try {
       if (!(await ensurePermission(form.baseUrl))) return;
-      let text;
+      if (revision !== startRevision) return setTestResult('设置有变动，请重新测试。', 'err');
       try {
-        ({ text } = await BAF.ai.callModel(form, {
+        await BAF.ai.callModel(form, {
           system: '你是连接测试助手。',
           user: '只回复 OK'
-        }));
+        });
       } catch (error) {
         // 连接失败一律不写设置，保留原来的可用配置
-        setTestResult(`连接失败，原来的设置没有改动：${error.detail || error.message}`, 'err');
+        const cause = [401, 403].includes(error.status) ? '请检查密钥和模型权限。' :
+          error.status === 429 ? '请检查服务额度或稍后再试。' : '请检查地址、模型名和网络。';
+        setTestResult('连接失败，原来的设置没有改动。' + cause, 'err');
         return;
       }
       if (revision !== startRevision) {
         setTestResult('测试期间设置被改动过，没有保存。请再点一次「测试并保存」。', 'err');
         return;
       }
-      setTestResult(`连接成功：${text.slice(0, 40)}`, 'ok');
-      await saveForm(form, '测试通过并已保存');
+      if (await saveForm(form, '测试通过并已保存')) {
+        setTestResult('测试通过并已保存。打开 B 站视频，点收藏旁的「AI 收藏」就能用。', 'ok');
+      } else {
+        setTestResult('连接成功，但设置没有保存，请重试。', 'err');
+      }
     } finally {
       setBusy(false);
     }
@@ -273,6 +307,7 @@
   // 只有还没配好 AI 服务时才显示；纯本地演示，状态只存在页面里
   function renderDemo(state, picked) {
     $('demoBody').innerHTML = demo.render(state, picked);
+    if (state !== 'intro') $('demoBody').querySelector('button')?.focus({ preventScroll: true });
   }
 
   $('demoBody').addEventListener('click', event => {
@@ -281,6 +316,8 @@
     const act = btn.dataset.act;
     if (act === 'skip') {
       $('demo').hidden = true;
+      $('provider').focus({ preventScroll: true });
+      $('sec-model').scrollIntoView({ block: 'start' });
     } else if (act === 'start' || act === 'replay') {
       renderDemo('pick');
     } else if (act === 'pick') {
@@ -328,7 +365,7 @@
       prefCache = await BAF.storage.getPreferences();
     } catch (error) {
       prefCache = [];
-      setStatus(`读取偏好记录失败：${error.message}`, 'err');
+      setStatus(`读取收藏习惯失败：${error.message}`, 'err');
     }
     renderPrefs();
   }
@@ -336,6 +373,7 @@
   // ---------- 事件 ----------
   $('testSave').addEventListener('click', testAndSave);
   $('saveOnly').addEventListener('click', saveOnly);
+  $('saveAdvanced').addEventListener('click', saveOnly);
   $('prefSearch').addEventListener('input', renderPrefs);
   $('clearPrefs').addEventListener('click', async () => {
     if (!prefCache.length) return;
@@ -343,7 +381,7 @@
       await BAF.storage.clearPreferences();
       prefCache = [];
       renderPrefs();
-      setStatus('偏好已清空', 'ok');
+      setStatus('收藏习惯已清空', 'ok');
     } catch (error) {
       setStatus(`清空失败：${error.message}`, 'err');
     }
@@ -434,7 +472,7 @@
     }
     fillForm(settings);
     // 已配好服务就不再显示示例，避免老用户每次打开都被演示挡在前面
-    const unconfigured = !settings.baseUrl || !settings.model;
+    const unconfigured = (!settings.baseUrl || !settings.model) && location.hash !== '#sec-model';
     $('demo').hidden = !unconfigured;
     if (unconfigured) renderDemo('intro');
     await loadPrefs();

@@ -8,14 +8,14 @@
     baseUrl: '',
     apiKey: '',
     model: '',
-    confidenceThreshold: 0.8, // 高置信度直接收藏的门槛，默认 0.8
+    confidenceThreshold: 0.8, // 开启自动收藏后，默认达到 80% 才直接保存
     autoFavorite: false,      // 默认关闭，必须由用户主动开启
     pauseOnFullscreenChoice: true,
     captureComments: true,
     captureDanmaku: false,
     // 现有收藏夹都不合适时，是否允许让模型建议新建
     allowNewFolder: true,
-    // 联网方式：off 不联网；native 用服务商自带联网；tavily / anysearch 先搜再拼提示词
+    // off 仅关闭网页搜索，推荐仍需要调用 AI 服务。
     webProvider: 'native',
     webTavilyKey: '',
     webAnysearchKey: '',

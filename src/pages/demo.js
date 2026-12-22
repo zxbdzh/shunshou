@@ -2,19 +2,19 @@
 // 不调用 AI、不读写收藏夹，也不改任何设置；所有状态都在页面里。
 (function () {
   const VIDEO = {
-    title: '3 分钟学会松饼：早餐摊同款配方',
+    title: '只用一口平底锅，十分钟做出松软的香蕉松饼',
     up: '示例 UP 主',
-    tags: '早餐 · 烘焙 · 松饼'
+    tags: '早餐 · 香蕉松饼 · 美食教程'
   };
 
   // 三选一：第一项是演示里最合适的那条
   const FOLDERS = [
-    { title: '早餐', reason: '标题和标签都在讲早餐做法', confidence: 0.92 },
-    { title: '烘焙甜点', reason: '也做甜点，但这条视频是早餐向', confidence: 0.55 },
-    { title: '厨房好物', reason: '讲的是做法，不是器具', confidence: 0.21 }
+    { title: '早餐', reason: '明早照着做，十分钟就能上桌', confidence: 0.94 },
+    { title: '烘焙甜点', reason: '有松饼面糊的配比和煎制手法', confidence: 0.78 },
+    { title: '快手菜', reason: '只用一口平底锅，不用开烤箱', confidence: 0.63 }
   ];
 
-  const NOTICE = '这是演示：没有调用 AI，也没有改动你的真实收藏夹。';
+  const NOTICE = '这是本地演示，没有调用 AI，也没有改动你的收藏。';
 
   const esc = s =>
     String(s).replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
@@ -28,13 +28,10 @@
   }
 
   function candidateHtml(folder, index) {
-    const pct = Math.round(folder.confidence * 100);
     return `
       <button type="button" class="demo-cand${index === 0 ? ' best' : ''}" data-act="pick" data-i="${index}">
         <span class="demo-cand-top">
           <span class="demo-cand-title">${esc(folder.title)}</span>
-          ${index === 0 ? '<span class="demo-badge">最合适</span>' : ''}
-          <span class="demo-cand-pct">${pct}%</span>
         </span>
         <span class="demo-cand-reason">${esc(folder.reason)}</span>
       </button>`;
@@ -45,9 +42,12 @@
     if (state === 'pick') {
       return `
         ${videoHtml()}
-        <p class="demo-step">AI 从示例收藏夹里挑出了三个，请选一个：</p>
+        <p class="demo-step">演示中的 AI 推荐了这三个收藏夹。点一个试试。</p>
         <div class="demo-cands">${FOLDERS.map(candidateHtml).join('')}</div>
-        <p class="demo-note">${esc(NOTICE)}</p>
+        <details class="demo-note">
+          <summary>推荐详情</summary>
+          ${FOLDERS.map(f => `<div>${esc(f.title)} · 把握 ${Math.round(f.confidence * 100)}%</div>`).join('')}
+        </details>
         <div class="demo-actions">
           <button type="button" class="btn" data-act="skip">跳过示例</button>
         </div>`;
@@ -57,15 +57,14 @@
       return `
         ${videoHtml()}
         <p class="demo-done">✓ 已模拟收藏到「${esc(folder.title)}」</p>
-        <p class="demo-note">${esc(NOTICE)}真实使用时，这一步会真的把视频放进你选的收藏夹。</p>
+        <p class="demo-note">${esc(NOTICE)}</p>
         <div class="demo-actions">
-          <button type="button" class="btn" data-act="replay">重放示例</button>
-          <button type="button" class="btn" data-act="skip">跳过示例</button>
+          <button type="button" class="btn primary" data-act="skip">去设置 AI 服务</button>
+          <button type="button" class="btn" data-act="replay">再试一次</button>
         </div>`;
     }
     return `
       ${videoHtml()}
-      <p class="demo-step">点下面的按钮，看一次「AI 收藏」是怎么选收藏夹的。</p>
       <div class="demo-actions">
         <button type="button" class="btn primary" data-act="start">AI 收藏（示例）</button>
         <button type="button" class="btn" data-act="skip">跳过示例</button>
