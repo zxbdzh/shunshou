@@ -124,7 +124,8 @@
   }
 
   function definiteRejection(error) {
-    return Number.isInteger(error?.code) && error.code < -1;
+    // 浏览器超时异常也带正数 code，只有接口返回的正数业务码能判为拒绝。
+    return Number.isInteger(error?.code) && (error.code < -1 || (error.name === 'BiliError' && error.code > 0));
   }
 
   async function save(input) {
@@ -211,7 +212,13 @@
         : reply('failed', '收藏接口未执行提交保护，未发送收藏请求。');
     }
 
-    const after = await snapshot(mid, aid);
+    let after = await snapshot(mid, aid);
+    // 接口成功后收藏列表可能还没同步。只在位置完全没变时补查，绝不重发写请求。
+    for (const delay of [350, 1000]) {
+      if (writeError || after.state !== 'ready' || !matches(after.states, beforeStates)) break;
+      await new Promise(resolve => setTimeout(resolve, delay));
+      after = await snapshot(mid, aid);
+    }
     if (after.state !== 'ready') return after;
     const expected = new Map(beforeStates);
     expected.set(String(targetFolder.id), 1);
@@ -239,9 +246,9 @@
       return { state: 'done', entry: entry || null, folderTitle: targetFolder.title };
     }
     if (matches(after.states, beforeStates)) {
-      return writeError && definiteRejection(writeError)
-        ? reply('failed', writeError.message || 'B 站拒绝了收藏操作。')
-        : reply('unknown', '提交后暂未看到预期收藏变化；没有重发操作，请稍后核对。');
+      if (definiteRejection(writeError)) return reply('failed', writeError.message || 'B 站拒绝了收藏操作。');
+      const reason = writeError ? '没收到明确的收藏结果。' : 'B 站返回成功，但收藏位置还没变化。';
+      return reply('unknown', reason + '请刷新后点原生收藏核对，未重复提交。');
     }
     return reply('changed', '提交后收藏关系与预期不一致，请到 B 站核对；没有重发操作。');
   }

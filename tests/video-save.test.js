@@ -57,7 +57,7 @@ function fixture({ folders = [{ id: 1, title: '原夹', fav_state: 0 }, { id: 2,
       return { state: 'done' };
     }
   };
-  const scope = vm.createContext({ BAF: { api, history, transfer } });
+  const scope = vm.createContext({ BAF: { api, history, transfer }, setTimeout: fn => fn() });
   vm.runInContext(source, scope);
   return { videoSave: scope.BAF.videoSave, api, state, calls, entries, undoCalls };
 }
@@ -128,6 +128,26 @@ test('等待写接口核验期间面板失效时不调用 onSubmit，也不发�
   assert.equal(submits, 0);
   assert.equal(f.calls.length, 0);
   assert.equal(f.state.folders[1].fav_state, 0);
+});
+
+test('移动成功但首次读到旧位置时，只补查，记一次可撤销历史', async () => {
+  const f = fixture();
+  f.state.folders[0].fav_state = 1;
+  const read = f.api.listFolders;
+  const before = await read();
+  let stale = true;
+  f.api.listFolders = () => {
+    if (f.calls.length && stale) {
+      stale = false;
+      return before;
+    }
+    return read();
+  };
+  const result = await f.videoSave.save(input({ mode: 'move', from: { id: 1, title: '原夹' } }));
+  assert.equal(result.state, 'done');
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.entries.length, 1);
+  assert.equal(result.entry.fromFolderId, 1);
 });
 
 test('move 只移出用户选中的一个原夹', async () => {
@@ -222,6 +242,15 @@ test('已确认收藏但历史保存失败仍返回 done 且 entry 为 null', as
   const result = await f.videoSave.save(input());
   assert.equal(result.state, 'done');
   assert.equal(result.entry, null);
+});
+
+test('B 站返回正数业务错误码且收藏未变化，显示拒绝原因', async () => {
+  const f = fixture({ moveError: Object.assign(new Error('收藏夹已满'), { name: 'BiliError', code: 11201 }) });
+  const result = await f.videoSave.save(input());
+  assert.equal(result.state, 'failed');
+  assert.match(result.reason, /收藏夹已满/);
+  assert.equal(f.calls.length, 1);
+  assert.equal(f.entries.length, 0);
 });
 
 test('写入响应不明时只核对一次，不自动重发', async () => {
