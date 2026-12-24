@@ -170,6 +170,8 @@
 
   function ensureEntry() {
     scheduled = false;
+    // B 站接管服务端生成的工具栏前插入兄弟节点，会让原生收藏等控件初始化失败。
+    if (document.querySelector('#app[data-server-rendered]')) return;
     const stage = BAF.player.stage();
     const controls = BAF.player.controls(stage);
     const fav = !stage && findFavButton();
@@ -239,12 +241,13 @@
   window.addEventListener('popstate', ensureEntry);
   document.addEventListener('fullscreenchange', ensureEntry);
   const observer = new MutationObserver(changes => {
-    if (changes.some(c => c.type === 'childList' || c.attributeName === 'data-screen' || c.target.id === 'bilibili-player')) {
+    if (changes.some(c => c.type === 'childList' || c.attributeName === 'data-screen' ||
+        c.attributeName === 'data-server-rendered' || c.target.id === 'bilibili-player')) {
       scheduleEnsure();
     }
   });
   observer.observe(document.documentElement, {
-    childList: true, subtree: true, attributes: true, attributeFilter: ['data-screen', 'class']
+    childList: true, subtree: true, attributes: true, attributeFilter: ['data-screen', 'class', 'data-server-rendered']
   });
   ensureEntry();
 })();
