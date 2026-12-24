@@ -1,12 +1,16 @@
 # 顺手收了 · B 站 AI 收藏助手
 
+[![GitHub release](https://img.shields.io/github/v/release/zxbdzh/shunshou?color=fb7299)](https://github.com/zxbdzh/shunshou/releases/latest) [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-fb7299)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/zxbdzh/shunshou?color=fb7299)](https://github.com/zxbdzh/shunshou/stargazers)
+
+[安装](#安装) · [试用示例](#设置-ai-服务) · [整理旧收藏](#整理旧收藏) · [常见问题](#常见问题)
+
 刷到一条香蕉松饼教程，想留着明早做？点视频下方的 **「AI 收藏」**，AI 会从你的收藏夹里挑出最多三个，告诉你为什么合适。点「早餐」就收好了，下次直接去「早餐」找。
 
 ![在收藏星旁点 AI 收藏，选择早餐，看到已收藏到「早餐」和撤销按钮](.github/assets/readme/usage-flow.gif)
 
 图中使用示例视频和模拟推荐。**装好就能试示例**，不用填密钥，也不会改动你的收藏。在 B 站真正使用时，需要登录 B 站，接入自己的 AI 服务，服务商可能收费。
 
-[安装](#安装) · [设置 AI 服务](#设置-ai-服务) · [日常收藏](#日常收藏) · [整理旧收藏](#整理旧收藏) · [隐私与权限](#隐私与权限) · [开发](#开发)
+**直接收藏**用 B 站原来的星星。**拿不准放哪个文件夹**时点「AI 收藏」。[日常收藏](#日常收藏) · [隐私与权限](#隐私与权限) · [开发](#开发)
 
 ## 安装
 
@@ -97,12 +101,39 @@
 
 密钥保存在本机，调用时会发给对应服务。B 站登录信息和 Cookie 不会发给 AI 或搜索服务。详见[隐私说明](PRIVACY.md)和[权限清单](docs/permissions.md)。
 
+## 常见问题
+
+<details>
+<summary>试示例会动到我的收藏吗？</summary>
+
+不会。示例在本机模拟。真正推荐要登录 B 站并接入 AI 服务；整理旧收藏会逐条调用服务，想先小范围试用可选每批 20 条。
+
+</details>
+
+<details>
+<summary>点了推荐就会自动移动视频吗？</summary>
+
+默认不会。已有收藏选「再存一份」会保留原位置；选「移动」才会从指定位置移出。批量操作也要核对并确认。
+
+</details>
+
+<details>
+<summary>提交后断网了，要再点一次吗？</summary>
+
+先去 B 站核对收藏位置，再查看「操作历史」。整理任务可用同一账号打开原收藏夹继续，避免重复操作。
+
+</details>
+
+## 反馈与贡献
+
+[反馈问题](https://github.com/zxbdzh/shunshou/issues/new?template=bug.yml) · [提出建议](https://github.com/zxbdzh/shunshou/issues/new?template=feature.yml) · [贡献指南](CONTRIBUTING.md) · [使用求助](https://github.com/zxbdzh/shunshou/issues/new?template=question.yml)
+
 ## 开发
 
 扩展使用 Manifest V3，加载仓库根目录即可，无需构建。`src/content/` 负责视频页和播放器，`src/pages/` 包含工具栏、设置和整理页，`src/background/` 转发 AI 与搜索请求，`src/lib/` 放共用逻辑。
 
 在本机有 Node.js 的环境下运行 `npm test` 可执行离线测试。浏览器场景和真实账号验证见[验收清单](docs/acceptance.md)。
 
-遇到问题可在 [Issues](https://github.com/zxbdzh/shunshou/issues) 附上扩展版本、浏览器版本和复现步骤。请勿附上密钥或登录信息。
+可先在 [Issues](https://github.com/zxbdzh/shunshou/issues) 搜索相同问题。请勿附上密钥或登录信息。
 
 本项目按 [MITNC-1.0 许可](LICENSE) 开源，与哔哩哔哩无隶属关系。
