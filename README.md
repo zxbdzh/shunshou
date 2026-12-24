@@ -105,4 +105,4 @@
 
 遇到问题可在 [Issues](https://github.com/zxbdzh/shunshou/issues) 附上扩展版本、浏览器版本和复现步骤。请勿附上密钥或登录信息。
 
-本项目按 [MIT 许可](LICENSE) 开源，与哔哩哔哩无隶属关系。
+本项目按 [MITNC-1.0 许可](LICENSE) 开源，与哔哩哔哩无隶属关系。
