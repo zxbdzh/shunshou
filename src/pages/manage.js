@@ -1,6 +1,8 @@
 // 整理页只在用户主动操作时分类或写入；打开草稿时至多只读核对上次中断的那条。
 (function () {
   const $ = id => document.getElementById(id);
+  // GitHub 历史入口由 github-history.js 独立处理，不经过 B 站登录。
+  if (location.hash === '#github-history') return;
   const org = BAF.organizer;
   const same = (a, b) => String(a) === String(b);
   const folderEl = $('folder');

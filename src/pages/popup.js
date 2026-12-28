@@ -36,6 +36,22 @@
   }
 
   async function load() {
+    // 未授权的网站可能没有 URL；不为判断工具栏状态额外索取浏览记录权限。
+    const [tab] = await chrome.tabs.query({ active: true, currentWindow: true });
+    if (tab?.url?.startsWith('https://github.com/')) {
+      const state = await chrome.runtime.sendMessage({ type: 'platform:status', platform: 'github' }).catch(() => null);
+      $('github').hidden = false;
+      $('githubState').textContent = !state?.ok ? '状态未知' : state.enabled ? '已启用' : '未启用';
+      $('githubState').className = state?.enabled ? 'enabled' : '';
+      $('githubHint').textContent = state?.enabled
+        ? '点 Star 旁的「AI 收藏」，手选列表或查看推荐。'
+        : '开启后可在仓库页和搜索结果中查看收藏位置。';
+      if (!state?.ok) $('githubHint').textContent = '无法读取状态，请在设置中检查网站权限。';
+      document.querySelector('.foot-links').hidden = true;
+      $('platformSettings').hidden = false;
+      $('githubHistory').hidden = !state?.enabled;
+      return;
+    }
     let s;
     try {
       s = await BAF.storage.getSettings();

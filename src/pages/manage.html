@@ -22,13 +22,17 @@
     </div>
 
     <nav id="nav" aria-label="管理分区">
-      <button type="button" data-target="sec-batch" class="active">
+      <button type="button" id="nav-batch" data-target="sec-batch" class="active">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
         批量整理
       </button>
-      <button type="button" data-target="sec-history">
+      <button type="button" id="nav-history" data-target="sec-history">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><circle cx="12" cy="12" r="8.5"/><path d="M12 7.5V12l3 2"/></svg>
         操作历史
+      </button>
+      <button type="button" id="nav-github" data-target="sec-github-history">
+        <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M12 3.5l2.6 5.3 5.9.9-4.3 4.1 1 5.8-5.2-2.7-5.2 2.7 1-5.8L3.5 9.7l5.9-.9L12 3.5z"/></svg>
+        GitHub 历史
       </button>
     </nav>
 
@@ -39,8 +43,8 @@
 
   <main>
     <div class="topbar">
-      <h1>整理收藏夹</h1>
-      <p class="topbar-sub">AI 先帮你勾选有把握的视频，你确认后才会移动。</p>
+      <h1 id="topbar-title">整理收藏夹</h1>
+      <p class="topbar-sub" id="topbar-sub">AI 先帮你勾选有把握的视频，你确认后才会移动。</p>
     </div>
 
     <section class="sec" id="sec-batch">
@@ -123,6 +127,23 @@
         <ul class="hist" id="list" hidden></ul>
       </div>
     </section>
+
+    <section class="sec" id="sec-github-history" hidden>
+      <div class="sec-head">
+        <h2>GitHub 历史</h2>
+        <p>这里只显示当前 GitHub 账号的记录。移出只从列表移出，不取消 Star。</p>
+      </div>
+
+      <div class="card">
+        <div class="hist-head">
+          <p class="status" id="github-history-status" role="status" aria-live="polite"></p>
+          <button id="github-history-refresh" type="button" class="btn">重新读取</button>
+        </div>
+        <p class="hint" id="github-history-login" hidden>请先在同一窗口打开已登录的 <a href="https://github.com" target="_blank" rel="noreferrer noopener">github.com</a>，再回来点「重新读取」。</p>
+        <div class="empty" id="github-history-empty">还没有 GitHub 操作记录</div>
+        <ul class="hist" id="github-history-list" hidden></ul>
+      </div>
+    </section>
   </main>
 </div>
 
@@ -137,5 +158,6 @@
 <script src="../lib/transfer.js"></script>
 <script src="review.js"></script>
 <script src="manage.js"></script>
+<script src="github-history.js"></script>
 </body>
 </html>

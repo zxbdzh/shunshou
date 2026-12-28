@@ -215,7 +215,8 @@
   // 每次表单变化都加一，用来识别「测试期间用户又改了设置」，避免把过期表单写回去
   let revision = 0;
   function markDirty(event) {
-    if (event.target.id === 'prefSearch') return;
+    // 平台开关与 GitHub 许可由 platform-settings.js 单独保存，不算 AI 表单的未保存改动。
+    if (event.target.closest?.('#sec-platforms') || event.target.id === 'prefSearch') return;
     revision += 1;
     if (event.target.id !== 'baseUrl') setTestResult('');
     if (['apiKey', 'protocol'].includes(event.target.id)) $('modelList').textContent = '';
@@ -472,7 +473,7 @@
     }
     fillForm(settings);
     // 已配好服务就不再显示示例，避免老用户每次打开都被演示挡在前面
-    const unconfigured = (!settings.baseUrl || !settings.model) && location.hash !== '#sec-model';
+    const unconfigured = (!settings.baseUrl || !settings.model) && !['#sec-model', '#sec-platforms'].includes(location.hash);
     $('demo').hidden = !unconfigured;
     if (unconfigured) renderDemo('intro');
     await loadPrefs();

@@ -111,6 +111,11 @@
 .page-manage .hist-head > .status { flex: 1; min-width: 0; margin: 0; }
 .page-manage .hist-head:has(button:not([hidden]), .status:not(:empty)) ~ .hist { margin-top: 12px; }
 .page-manage .hist .sub { overflow-wrap: anywhere; }
+/* 仓库名要能看全：窄窗和长名都换行，不截成省略号 */
+.page-manage #github-history-list .title { white-space: normal; overflow-wrap: anywhere; }
+
+/* 操作按钮收成一组靠右；窄屏整组换到第二行，长列表名和确认文案不被挤成一列 */
+.page-manage .hist-actions { display: flex; flex: none; gap: 8px; }
 
 /* ---------- 行审阅 ---------- */
 
@@ -341,4 +346,6 @@
   .page-manage label.confirm-line { grid-template-columns: auto minmax(0, 1fr); }
   .page-manage .confirm-line input { grid-row: span 2; align-self: start; margin-top: 3px; }
   .page-manage .confirm-line strong { max-width: none; }
+  .page-manage .hist li:has(> .hist-actions) { flex-wrap: wrap; }
+  .page-manage .hist-actions { width: 100%; }
 }
