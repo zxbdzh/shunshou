@@ -100,7 +100,7 @@
     const flag = meta('octolytics-dimension-repository_public');
     const labels = document.querySelectorAll('#repo-title-component [data-testid="repo-visibility-label"]');
     if ((flag !== null && flag !== 'true') || (!flag && !labels.length) || labels.length > 1 ||
-        (labels.length && !['Public', '公开', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) {
+        (labels.length && !['Public', '公开', '公共', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) {
       fail('not_public', '只读取公开仓库');
     }
     const repoId = meta('octolytics-dimension-repository_id');
@@ -111,17 +111,27 @@
     return repoId;
   }
 
-  // 实测按钮名是 Star/Unstar owner/repo，aria-pressed 未证明存在，两者都要认。
-  // 名称被本地化且没有 aria-pressed 时状态不可证实，直接拒绝而不是猜。
+  // 汉化插件也会改 aria-label。只认带完整仓库路径的明确动作，单独的「星标」不能判定状态。
   function starredOf(star, repo) {
     const label = (star.getAttribute('aria-label') || '').trim();
-    const byLabel = label === `Star ${repo}` ? false : label === `Unstar ${repo}` ? true : null;
+    const byLabel = label === `Star ${repo}` || label === `标星 ${repo}` ? false
+      : label === `Unstar ${repo}` || label === `取消标星 ${repo}` || label === `取消星标 ${repo}` ? true : null;
     const pressed = star.getAttribute('aria-pressed');
     const byPressed = pressed === 'true' ? true : pressed === 'false' ? false : null;
     if (byLabel !== null && byPressed !== null && byLabel !== byPressed) {
       fail('star_state_unknown', 'Star 按钮名称与按下状态矛盾');
     }
-    const starred = byLabel ?? byPressed;
+    let starred = byLabel ?? byPressed;
+    // 「星标」既可能是动作也可能是状态。只有已核实的 GitHub 原生按钮可用空心/实心图标补证。
+    if ((label === '星标' || label === `星标 ${repo}`) &&
+        star.getAttribute('data-telemetry-action') === 'repo.header.toggle_star') {
+      const icons = star.querySelectorAll('svg.octicon-star, svg.octicon-star-fill');
+      if (icons.length === 1) {
+        const filled = icons[0].getAttribute('class').split(/\s+/).includes('octicon-star-fill');
+        if (starred !== null && starred !== filled) fail('star_state_unknown', 'Star 图标与按下状态矛盾');
+        starred = filled;
+      }
+    }
     if (starred === null) fail('star_state_unknown', '无法确认当前 Star 状态');
     return starred;
   }
@@ -256,6 +266,7 @@
   // 实测结构：dialog 内唯一 ul[role=listbox][aria-multiselectable=true]，选项是其直属 li。
   // 真实非空账号没有 aria-setsize，只有这种非虚拟、无分页/骨架/隐藏行的结构才能作为完整证据。
   function checkStructure(dialog) {
+    const pagination = /^(?:load more|show more|more|next|next page|加载更多|载入更多|显示更多|更多|下一页)(?:…|\.{3})?$/;
     const boxes = [...dialog.querySelectorAll(SELECT.listbox)];
     if (boxes.length !== 1) fail('list_unknown', '无法确认唯一的列表容器');
     const box = boxes[0];
@@ -287,8 +298,7 @@
       if ((spinner && style?.visibility !== 'hidden' && style?.display !== 'none') ||
           /(skeleton|placeholder|pagination|load-?more|shimmer)/.test(testid + ' ' + className) ||
           /(^|\s)next(\s|$)/.test(rel) ||
-          /^(load more|show more|more|next|next page|加载更多|显示更多|更多|下一页)$/.test(label) ||
-          /^(load more|show more|more|next|next page|加载更多|显示更多|更多|下一页)$/.test(text) ||
+          pagination.test(label) || pagination.test(text) ||
           node.getAttribute('role') === 'progressbar' || node.getAttribute('aria-busy') === 'true' ||
           node.getAttribute('data-loading') === 'true' || node.getAttribute('role') === 'alert' ||
           node.getAttribute('role') === 'alertdialog') {
@@ -307,7 +317,7 @@
       const role = node.getAttribute('role');
       if (node.hidden || node.getAttribute('aria-hidden') === 'true') continue;
       const message = (node.textContent || '').trim();
-      if (role === 'status' && /^(?:还没有列表|暂无列表|no lists(?: yet)?|you (?:don't have|have no) (?:any )?lists(?: yet)?)[.!。！]?$/i.test(message)) return true;
+      if (role === 'status' && /^(?:还没有列表|暂无列表|尚无清单|您尚无任何清单|no lists(?: yet)?|you (?:don't have|have no) (?:any )?lists(?: yet)?)[.!。！]?$/i.test(message)) return true;
       if (/^(?:lists-empty|no-lists)$/.test(testid) && message) return true;
     }
     return false;
@@ -376,9 +386,9 @@
     return left.every((value, index) => value === right[index]);
   }
 
-  function labeled(node, label) {
+  function labeled(node, names) {
     const labels = node?.labels;
-    return Boolean(labels) && labels.length === 1 && (labels[0].textContent || '').trim() === label;
+    return labels?.length === 1 && names.includes((labels[0].textContent || '').trim());
   }
 
   function pressEscape(node) {
@@ -421,9 +431,18 @@
     }, WRITE_TIMEOUT, 'unconfirmed', 'Star 状态未更新');
   }
 
-  // 只认实测过的原生新建表单：英文标签或机器属性不符时拒绝提交，不猜控件。
+  // 汉化可能只替换部分控件。每项精确匹配，仍要求唯一的原生表单和按钮。
+  function createButtons(form) {
+    return [...form.querySelectorAll('button')].filter(node => ['Create', '创建'].includes((node.textContent || '').trim()));
+  }
+
+  function isCreateForm(box, field) {
+    return labeled(box, ['Private', '私有', '私密', '专用']) && labeled(field, ['Name', '名称']);
+  }
+
   async function createList(dialog, title, isPrivate, target, attempt) {
-    const entries = [...dialog.querySelectorAll('button')].filter(node => (node.textContent || '').trim() === 'Create list');
+    const entries = [...dialog.querySelectorAll('button')].filter(node =>
+      ['Create list', '创建清单', '创建列表'].includes((node.textContent || '').trim()));
     if (entries.length !== 1 || entries[0].disabled === true) fail('menu_unknown', '无法确认新建列表入口');
     entries[0].click();
     const { form, box, field } = await waitFor(() => {
@@ -438,7 +457,7 @@
       if (fields.length > 1) fail('menu_unknown', '新建表单名称输入不唯一');
       return fields[0] ? { form, box, field: fields[0] } : null;
     }, WRITE_TIMEOUT, 'menu_unknown', '新建列表表单未出现');
-    if (!labeled(box, 'Private') || !labeled(field, 'Name') ||
+    if (!isCreateForm(box, field) ||
         box.disabled === true || field.disabled === true || field.value) {
       fail('menu_unknown', '新建表单字段与预期不符');
     }
@@ -450,16 +469,16 @@
     field.dispatchEvent(new Event('input', { bubbles: true }));
     await waitFor(() => {
       assertPage(target);
-      const buttons = [...form.querySelectorAll('button')].filter(node => (node.textContent || '').trim() === 'Create');
+      const buttons = createButtons(form);
       if (buttons.length > 1) fail('menu_unknown', '新建表单提交按钮不唯一');
       return buttons[0] && buttons[0].disabled !== true;
     }, WRITE_TIMEOUT, 'menu_unknown', '新建列表无法提交');
     // 受控输入可能异步回填，提交前再确认页面和用户选择都没有变化。
     await pause(350);
     assertPage(target);
-    const still = [...form.querySelectorAll('button')].filter(node => (node.textContent || '').trim() === 'Create');
+    const still = createButtons(form);
     if (box.isConnected !== true || field.isConnected !== true || box.checked !== isPrivate || box.indeterminate === true ||
-        !labeled(box, 'Private') || !labeled(field, 'Name') || field.value !== title ||
+        !isCreateForm(box, field) || field.value !== title ||
         (form.querySelector('textarea') && (form.querySelector('textarea').value || '') !== '') ||
         still.length !== 1 || still[0].disabled === true) {
       fail('menu_unknown', '新建表单在提交前发生变化');

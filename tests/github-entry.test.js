@@ -204,6 +204,7 @@ function createDocument({ metas = {}, cards = [], repoStar = null } = {}) {
     activeElement: null,
     createElement: tag => new Node(tag),
     querySelector(selector) {
+      if (selector === '#repo-title-component [data-testid="repo-visibility-label"]') return doc.visibilityLabel || null;
       const meta = /^meta\[name="([^"]+)"\]$/.exec(selector);
       if (meta) {
         const values = doc.metas[meta[1]];
@@ -457,6 +458,25 @@ test('退出动画不延迟取消、归还焦点或挡住新面板，减少动�
   second.close();
   assert.equal(findPanel(env.document), null);
 });
+test('仓库标题汉化成「公共」仍挂载入口，专用、未知或元数据冲突时移除', async () => {
+  const { env, toolbar } = createRepoPage();
+  const key = 'octolytics-dimension-repository_public';
+  delete env.document.metas[key];
+  env.document.visibilityLabel = { textContent: '公共' };
+  const sandbox = load(env);
+  await flush();
+  assert.ok(findEntry(toolbar));
+  for (const label of ['专用', '未知', '非公共']) {
+    env.document.visibilityLabel.textContent = label;
+    sandbox.BAF.githubEntry.sync();
+    assert.equal(findEntry(toolbar), null);
+  }
+  env.document.visibilityLabel.textContent = '公共';
+  env.document.metas[key] = 'false';
+  sandbox.BAF.githubEntry.sync();
+  assert.equal(findEntry(toolbar), null);
+});
+
 test('仓库详情页只读展示快照，关闭发送 cancel，列表名不进入公共 DOM', async () => {
   const { env, toolbar } = createRepoPage();
   const sandbox = load(env);

@@ -73,6 +73,8 @@ function select(root, selector) {
     [SELECT.dialog]: node => node.getAttribute('role') === 'dialog',
     [SELECT.listbox]: node => node.tagName === 'UL' && node.getAttribute('role') === 'listbox' &&
       node.getAttribute('aria-multiselectable') === 'true',
+    'svg.octicon-star, svg.octicon-star-fill': node => node.tagName === 'SVG' &&
+      ['octicon-star', 'octicon-star-fill'].includes(node.getAttribute('class')),
     '*': () => true,
     button: node => node.tagName === 'BUTTON',
     'input[type="text"]': node => node.tagName === 'INPUT' && node.getAttribute('type') === 'text',
@@ -160,6 +162,10 @@ function setup(config = {}) {
     'data-testid': 'star-button',
     'aria-label': config.starLabel ?? `${starred ? 'Unstar' : 'Star'} ${repo}`
   }, [], clicked);
+  if (config.starIcon) {
+    star.attributes['data-telemetry-action'] = 'repo.header.toggle_star';
+    star.children.push(element('svg', { class: config.starIcon }));
+  }
   if (config.pressed !== undefined) star.attributes['aria-pressed'] = config.pressed;
   const aboutNode = element('div', { 'data-testid': 'repo-description' });
   aboutNode.textContent = config.about ?? '';
@@ -226,21 +232,21 @@ function setup(config = {}) {
     return node;
   }
 
-  // 新建列表入口和表单只模拟实测过的原生控件，标签沿用 Create list / Private / Name / Create。
+  // 允许按控件模拟部分汉化，列表名和表单值仍按原文核对。
   function createEntry() {
     const entry = element('button', {}, [], clicked);
-    entry.textContent = 'Create list';
+    entry.textContent = config.createForm.entry ?? 'Create list';
     entry.onClick = () => {
-      const box = element('input', { type: 'checkbox', labels: [{ textContent: 'Private' }] });
+      const box = element('input', { type: 'checkbox', labels: [{ textContent: config.createForm.visibility ?? 'Private' }] });
       box.checked = config.createForm.isPrivate === true;
       box.onClick = () => { box.checked = !box.checked; };
       box.parentElement = dialog;
       dialog.children.push(box);
-      const field = element('input', { type: 'text', labels: [{ textContent: 'Name' }] });
+      const field = element('input', { type: 'text', labels: [{ textContent: config.createForm.name ?? 'Name' }] });
       field.parentElement = dialog;
       dialog.children.push(field);
       const submit = element('button', {}, [], clicked);
-      submit.textContent = 'Create';
+      submit.textContent = config.createForm.submit ?? 'Create';
       submit.disabled = true;
       submit.onClick = () => {
         if (submit.disabled) return;
@@ -285,6 +291,7 @@ function setup(config = {}) {
           [listOption({ id: '999', name: '第二组', selected: false })]));
       }
     }
+    if (config.moreLabel) children.push(element('button', { 'aria-label': config.moreLabel }));
     if (config.optionOutside) children.push(listOption({ id: '998', name: '外部', selected: false }));
     if (config.emptyState) {
       const status = element('div', { role: 'status' });
@@ -452,6 +459,19 @@ test('读取公开仓库的列表、归属和 Star 状态，只展开一次菜�
   assert.equal(page.clicked[0], page.toggle);
 });
 
+test('搜索入口的后台页接受「公共」，拒绝专用标签和冲突的私库标记', async () => {
+  const request = { repo: REPO, login: LOGIN };
+  const page = setup({ isPublic: null, label: '公共', lists: [{ id: '11', name: '工具', selected: false }] });
+  const { value, error } = await run(page, request);
+  assert.equal(error, undefined);
+  assert.equal(value.complete, true);
+  assert.deepEqual(page.clicked, [page.toggle]);
+  for (const config of [{ isPublic: null, label: '专用' }, { isPublic: 'false', label: '公共' }]) {
+    const result = await rejected(config, request, 'not_public');
+    assert.equal(result.page.clicked.length, 0);
+  }
+});
+
 test('实际仓库页通过标题公开标记识别，保留 list- 前缀', async () => {
   const page = setup({ isPublic: null, label: 'Public', lists: [{ id: 'list-12', name: '示例', selected: true }] });
   const { value } = await run(page, { repo: REPO, login: LOGIN });
@@ -484,6 +504,32 @@ test('名称被本地化但 aria-pressed 明确时仍可读取', async () => {
   ] });
   const { value } = await run(page, { repo: REPO, login: LOGIN });
   assert.equal(value.details.starred, true);
+});
+
+test('汉化插件的标星和取消标星必须匹配当前仓库，状态矛盾时拒绝', async () => {
+  const request = { repo: REPO, login: LOGIN };
+  for (const [action, starred] of [['标星', false], ['取消标星', true]]) {
+    const page = setup({ label: '公共', isPublic: null, starLabel: action + ' ' + REPO,
+      lists: [{ id: '11', name: '工具', selected: starred }] });
+    const { value, error } = await run(page, request);
+    assert.equal(error, undefined);
+    assert.equal(value.details.starred, starred);
+  }
+  await rejected({ starLabel: '标星 other/repo' }, request, 'star_state_unknown');
+  await rejected({ starLabel: '取消标星 ' + REPO, pressed: 'false' }, request, 'star_state_unknown');
+});
+
+test('「星标」文案模糊时只接受原生按钮的明确图标，仓库名和状态不能冲突', async () => {
+  const request = { repo: REPO, login: LOGIN };
+  for (const [starIcon, starred] of [['octicon-star', false], ['octicon-star-fill', true]]) {
+    const page = setup({ starIcon, starLabel: '星标 ' + REPO,
+      lists: [{ id: '11', name: '工具', selected: starred }] });
+    const { value, error } = await run(page, request);
+    assert.equal(error, undefined);
+    assert.equal(value.details.starred, starred);
+  }
+  await rejected({ starIcon: 'octicon-star', starLabel: '星标 other/repo' }, request, 'star_state_unknown');
+  await rejected({ starIcon: 'octicon-star', starLabel: '星标 ' + REPO, pressed: 'true' }, request, 'star_state_unknown');
 });
 
 test('名称被本地化且没有机器可读状态时拒绝', async () => {
@@ -827,6 +873,27 @@ test('写入前发现 Star 状态变化则拒绝', async () => {
   assert.equal(page.clicked.filter(node => node.tagName === 'LI').length, 0);
 });
 
+test('汉化的新建清单表单只接受明确的私有选项，不能误勾其他复选框', async () => {
+  for (const visibility of ['私有', '专用', '公开']) {
+    const createForm = { entry: '创建清单', visibility, name: '名称', submit: '创建' };
+    const page = setup({ label: '公共', isPublic: null, lists: [], emptyState: '您尚无任何清单。', createForm });
+    const { value, error } = await run(page, { repo: REPO, login: LOGIN });
+    assert.equal(error, undefined);
+    const outcome = await runWrite(page, {
+      repo: REPO, login: LOGIN, action: { type: 'create', title: '工具', isPrivate: true },
+      expected: { itemId: value.item.id, starred: false, collections: [], membershipIds: [] }
+    });
+    if (visibility === '公开') {
+      assert.equal(outcome.error.code, 'menu_unknown');
+      assert.equal(createForm.submitted, undefined);
+    } else {
+      assert.equal(outcome.error, undefined);
+      assert.deepEqual(createForm.submitted, { title: '工具', isPrivate: true });
+      assert.equal(page.clicked.filter(node => node.textContent === '创建').length, 1);
+    }
+  }
+});
+
 test('新建列表按用户选择设置可见性并只提交一次', async () => {
   const createForm = { isPrivate: false };
   const page = setup({ lists: [{ id: '11', name: '工具', selected: false }], createForm });
@@ -892,6 +959,7 @@ test('缺少完整 listbox 的宽松结构不再放行', async () => {
 test('容器额外行、第二容器、外部选项、分页、骨架或隐藏行都视为不完整', async () => {
   const cases = [
     { lists: [{ id: '11', name: 'A', selected: false }], loadMore: true },
+    { lists: [{ id: '11', name: 'A', selected: false }], moreLabel: '载入更多…' },
     { lists: [{ id: '11', name: 'A', selected: false }], extraListbox: true },
     { lists: [{ id: '11', name: 'A', selected: false }], optionOutside: true },
     { lists: [{ id: '11', name: 'A', selected: false }], skeleton: true },
