@@ -43,19 +43,14 @@
   }
 
   async function readLocations(resolveAid, active) {
-    const aid = await resolveAid();
-    if (!active()) return;
-    if (!aid) throw new Error('没能识别这条视频，请刷新后重试。');
-    const nav = await BAF.api.getNav();
-    if (!active()) return;
-    if (!nav?.isLogin || !nav.mid) throw Object.assign(new Error('请先登录 B 站。'), { code: -101 });
-    const mid = nav.mid;
-    const folders = await BAF.api.listFolders(mid, aid);
-    if (!active()) return;
-    if (!Array.isArray(folders) || folders.some(f => !f?.id || typeof f.title !== 'string' || ![0, 1].includes(f.fav_state))) {
+    const snapshot = await BAF.platforms.readSnapshot(BAF.platforms.match(location.href), { resolveAid, active });
+    if (!snapshot) return;
+    // 保留原 B 站流程的 mid/aid/folders/originals 结构，写入侧不用改；
+    // 快照里的 id 是字符串，写回流程仍用适配器读到的原始 mid/aid。
+    const { folders, originals, mid, aid } = snapshot.details;
+    if (!Array.isArray(folders) || !Array.isArray(originals)) {
       throw new Error('没能读到完整的收藏状态，请稍后重试。');
     }
-    const originals = folders.filter(f => f.fav_state === 1);
     return { mid, aid, folders, originals };
   }
   async function run({ triple, active, show, close, finish, choose, resolveAid, fetchComments, video }) {

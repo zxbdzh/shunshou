@@ -1,6 +1,11 @@
 // 视频页的推荐、手选和确认共用一个面板。页面文字、AI 输出和用户输入都按纯文本展示。
 (function () {
   let current = null;
+  // 动效统一走 BAF.motion；未加载时按无动画处理，不能因此打不开面板。
+  const motion = () => (globalThis.BAF && globalThis.BAF.motion) || null;
+  // 逐行错开只给可点的候选和收藏夹行，提示文字不参与。
+  const ROWS = '.baf-cand, .baf-folder';
+  let leaving = null;
 
   function node(tag, className, text) {
     const el = document.createElement(tag);
@@ -18,12 +23,15 @@
 
   function open(anchor, { onClose, focus = true }) {
     current?.close();
+    // 新面板出现时，上一个面板的退场层立即移除，不留两层。
+    leaving?.remove();
+    leaving = null;
     const el = node('div', 'baf-panel');
     el.tabIndex = -1;
     el.setAttribute('role', 'dialog');
     el.setAttribute('aria-label', 'AI 收藏');
     const head = node('div', 'baf-panel-head');
-    const exit = button('', close);
+    const exit = button('', dismiss);
     exit.innerHTML = '<svg width="16" height="16" viewBox="0 0 16 16" aria-hidden="true"><path d="m4 4 8 8m0-8-8 8"/></svg>';
     exit.className = 'baf-panel-close';
     exit.setAttribute('aria-label', '关闭');
@@ -37,6 +45,7 @@
     const events = new AbortController();
     const active = () => current?.el === el;
 
+    // 页面、账号或视频切换由外部调用 close()：立即移除，不播退场。
     function close() {
       if (!active()) return;
       current = null;
@@ -44,6 +53,22 @@
       events.abort();
       const restore = el.contains(document.activeElement);
       el.remove();
+      onClose();
+      if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
+    }
+
+    // 面板自己发起的关闭（关闭按钮、Esc、结果定时）：立即取消交互、归还焦点，只留短暂的退场视觉层。
+    function dismiss() {
+      if (!active()) return;
+      current = null;
+      clearTimeout(timer);
+      events.abort();
+      const restore = el.contains(document.activeElement);
+      const fx = motion();
+      if (fx) {
+        leaving = el;
+        fx.leave(el, () => { if (leaving === el) leaving = null; });
+      } else el.remove();
       onClose();
       if (restore && anchor.isConnected) anchor.focus({ preventScroll: true });
     }
@@ -73,13 +98,14 @@
     current = { el, close };
     place();
     if (focus) el.focus({ preventScroll: true });
+    motion()?.arrive(el);
     const options = { signal: events.signal };
     window.addEventListener('resize', () => place(), options);
     window.addEventListener('scroll', () => place(), options);
     document.addEventListener('keydown', event => {
       if (event.key === 'Escape' && !event.isComposing) {
         event.stopPropagation();
-        close();
+        dismiss();
       }
     }, { ...options, capture: true });
     // 播放器把点击、空格和方向键当成播放控制，面板里的输入和选择不能穿透。
@@ -90,6 +116,11 @@
     function show(heading, children, actions = [], compact = false) {
       if (!active()) return;
       clearTimeout(timer);
+      // 快速切换时，先量当前动画帧，再解除旧高度限制以取得新内容的自然高度。
+      const height = el.offsetHeight;
+      const top = el.offsetTop;
+      const fx = motion();
+      fx?.stop(el, body);
       el.dataset.compact = String(compact);
       title.textContent = heading;
       exit.setAttribute('aria-label', '关闭');
@@ -98,6 +129,10 @@
       foot.replaceChildren(...actions);
       body.scrollTop = 0;
       place();
+      if (fx) {
+        fx.stagger(body, ROWS);
+        fx.resize(el, body, { height, top }, { height: el.offsetHeight, top: el.offsetTop }, place);
+      }
       if (refocus) el.focus({ preventScroll: true });
     }
 
@@ -131,7 +166,7 @@
               return;
             }
             show('AI 收藏', [note('已撤销')], [], true);
-            timer = setTimeout(close, 1800);
+            timer = setTimeout(dismiss, 1800);
           } catch {
             error('还没确认撤销结果，请在操作历史里核对。');
           }
@@ -139,13 +174,13 @@
         row.appendChild(back);
       }
       show('AI 收藏', [row], [], true);
-      timer = setTimeout(close, 8000);
+      timer = setTimeout(dismiss, 8000);
     }
 
     function reminder(folderTitle, choose) {
       show('三连后提醒', [note(`视频已收藏，也可以放进「${folderTitle}」。`)],
-        [button('看看建议', choose, true), button('不用了', close)], true);
-      timer = setTimeout(close, 12000);
+        [button('看看建议', choose, true), button('不用了', dismiss)], true);
+      timer = setTimeout(dismiss, 12000);
     }
 
     function recommend({ suggestions, steps, folders, select, more }) {
@@ -227,8 +262,9 @@
       const children = [input, list, privacy];
       if (hint) children.unshift(note(hint));
       if (suggestion) children.unshift(note(suggestion.reason || '可以修改名称，或清空后选已有收藏夹。'));
-      show(suggestion ? 'AI 建议新建收藏夹' : '换个收藏夹', children, actions);
+      // 先填好列表再显示，首屏的行才能赶上逐行错开；之后打字只筛行、不重播动画。
       filter();
+      show(suggestion ? 'AI 建议新建收藏夹' : '换个收藏夹', children, actions);
       input.focus({ preventScroll: true });
     }
 
