@@ -58,6 +58,13 @@
 }
 .baf-snap-close:hover { background: var(--hover); color: var(--ink); }
 .baf-snap-body { min-height: 0; overflow: auto; overscroll-behavior: contain; padding: 0 9px 10px; }
+.baf-snap-body::-webkit-scrollbar { width: 10px; height: 10px; }
+.baf-snap-body::-webkit-scrollbar-track, .baf-snap-body::-webkit-scrollbar-corner { background: transparent; }
+.baf-snap-body::-webkit-scrollbar-thumb {
+  border: 3px solid transparent; border-radius: 999px;
+  background: color-mix(in srgb, var(--muted) 52%, transparent) padding-box;
+}
+.baf-snap-body::-webkit-scrollbar-thumb:hover { background-color: var(--muted); }
 /* 固定底栏：在正文滚动区之外，主操作永远可达且不遮挡列表。 */
 .baf-snap-dock { flex: none; padding: 8px 9px 6px; border-top: 1px solid var(--line); background: var(--paper); }
 .baf-snap-fields { display: flex; align-items: center; gap: 14px; margin: 2px 8px 12px 36px; color: var(--muted); font-size: 12px; flex-wrap: wrap; }
