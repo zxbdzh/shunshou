@@ -125,6 +125,26 @@ main { flex: 1; min-width: 0; padding: 0 40px 96px; }
 }
 .card + .card { margin-top: 12px; }
 
+.platform-list { padding: 0; overflow: hidden; }
+.platform-line {
+  display: grid; grid-template-columns: 24px 1fr auto; align-items: center;
+  gap: 14px; padding: 16px 20px; font-size: 14px;
+}
+.platform-line + .platform-line { border-top: 1px solid var(--baf-line); }
+label.platform-line { cursor: pointer; }
+.platform-icon { width: 24px; height: 24px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; }
+.platform-icon.bili { color: var(--baf-brand-text); }
+.platform-line strong { font-weight: 600; }
+.platform-line small, .platform-default, .platform-notes { font-size: 13px; color: var(--baf-muted); }
+.platform-line small { display: block; margin-top: 2px; }
+.platform-notes { padding: 12px 20px 12px 58px; background: var(--baf-ground); line-height: 1.65; }
+.platform-notes p { margin: 0; }
+.platform-notes p:first-child { color: var(--baf-text); font-weight: 500; }
+@media (max-width: 500px) {
+  .platform-line { padding: 14px; gap: 10px; }
+  .platform-notes { padding: 12px 14px; }
+}
+
 .field { margin-bottom: 16px; }
 .field:last-child { margin-bottom: 0; }
 .field[hidden] { display: none; }
@@ -336,8 +356,8 @@ a:focus-visible,
 }
 #batch-status { margin: 10px 0 0; min-height: 21px; }
 
-input[type=checkbox] { width: 16px; height: 16px; accent-color: var(--baf-brand-text); cursor: pointer; }
-input[type=checkbox]:focus-visible { outline: 2px solid var(--baf-brand-text); outline-offset: 2px; }
+input[type=checkbox]:not(.switch) { width: 16px; height: 16px; accent-color: var(--baf-brand-text); cursor: pointer; }
+input[type=checkbox]:not(.switch):focus-visible { outline: 2px solid var(--baf-brand-text); outline-offset: 2px; }
 
 .hist { list-style: none; margin: 0; padding: 0; }
 .hist[hidden] { display: none; }
@@ -358,6 +378,23 @@ input[type=checkbox]:focus-visible { outline: 2px solid var(--baf-brand-text); o
   border-radius: var(--baf-r-sm);
   background: var(--baf-ground);
   color: var(--baf-muted);
+}
+.tag.warn { color: var(--baf-danger); }
+/* 许可区直接接在说明后面，不另起分隔线；整张卡片里只有撤权区用一条线隔开 */
+.platform-ai { padding: 16px 20px 16px 58px; }
+.platform-ai-account { margin: 0 0 2px; font-weight: 600; }
+.platform-ai .choices { margin-top: 10px; }
+.platform-ai .switch-row { margin-top: 14px; }
+.platform-ai .btn-row { margin-top: 12px; }
+/* 高危操作各自单独一行，不和日常保存挤在同一排 */
+.platform-ai-clear { margin-top: 12px; }
+.platform-ai-clear .hint { margin: 6px 0 0; }
+.platform-withdraw { padding: 14px 20px 14px 58px; border-top: 1px solid var(--baf-line); }
+.platform-withdraw:not(:has(> :not([hidden]))) { display: none; }
+.platform-withdraw .hint { margin: 6px 0 0; }
+@media (max-width: 500px) {
+  .platform-ai { padding: 14px; }
+  .platform-withdraw { padding: 12px 14px; }
 }
 .tag.done { color: var(--baf-ok); }
 .empty { padding: 28px 0; text-align: center; color: var(--baf-muted); }

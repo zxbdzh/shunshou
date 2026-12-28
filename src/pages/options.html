@@ -26,6 +26,10 @@
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"><rect x="3" y="4" width="18" height="6" rx="2"/><rect x="3" y="14" width="18" height="6" rx="2"/><circle cx="7" cy="7" r="1" fill="currentColor" stroke="none"/><circle cx="7" cy="17" r="1" fill="currentColor" stroke="none"/></svg>
         AI 服务
       </button>
+      <button type="button" data-target="sec-platforms">
+        <svg aria-hidden="true" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="9"/><ellipse cx="12" cy="12" rx="4" ry="9"/><path d="M3 12h18"/></svg>
+        支持的平台
+      </button>
       <button type="button" data-target="sec-adv">
         <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round"><path d="M4 6h16M4 12h10M4 18h7"/></svg>
         进阶设置
@@ -137,6 +141,64 @@
       </div>
     </section>
 
+    <section class="sec" id="sec-platforms">
+      <div class="sec-head">
+        <h2>支持的平台</h2>
+        <p>收藏保留在各自的平台。开关更改后立即生效。</p>
+      </div>
+      <div class="card platform-list">
+        <div class="platform-line">
+          <svg class="platform-icon bili" viewBox="0 0 24 24" aria-hidden="true"><path d="m7 3 3 3m7-3-3 3"/><rect x="2" y="6" width="20" height="15" rx="4"/><path d="M8 12v3m8-3v3"/></svg>
+          <div><strong>哔哩哔哩</strong><small>视频收藏、AI 推荐与收藏夹整理</small></div>
+          <span class="platform-default">默认启用</span>
+        </div>
+        <label class="platform-line">
+          <svg class="platform-icon" viewBox="0 0 24 24" aria-hidden="true"><path d="M5 18V6m14 1v2a5 5 0 0 1-5 5h-4a5 5 0 0 0-5 5"/><circle cx="5" cy="4" r="2.25"/><circle cx="19" cy="5" r="2.25"/><circle cx="5" cy="20" r="2.25"/></svg>
+          <span><strong>GitHub</strong>
+            <small id="githubDescription">把公开仓库加入 GitHub 列表，可选 AI 推荐</small>
+          </span>
+          <input class="switch" id="githubEnabled" type="checkbox" aria-label="启用 GitHub 收藏" aria-describedby="githubDescription githubPrivacy" disabled>
+        </label>
+        <div class="platform-notes">
+          <p id="githubStatus" role="status">正在检查站点权限…</p>
+          <p id="githubPrivacy">顺手会临时打开后台仓库页。请确认按钮上的 Star、加入或移出操作后再点击。</p>
+          <p class="hint" id="githubLoginHint" hidden>请先在同一窗口打开已登录的 <a href="https://github.com" target="_blank" rel="noreferrer noopener">github.com</a>，再回来刷新设置页。</p>
+        </div>
+        <div class="platform-ai" id="githubAI" hidden>
+          <p class="platform-ai-account" id="githubAccount"></p>
+          <p class="hint" id="githubAIState"></p>
+          <div class="choices" role="radiogroup" aria-label="GitHub AI 数据许可">
+            <label class="choice">
+              <input type="radio" name="githubConsent" id="githubConsentAi" value="ai">
+              <span><strong>同意并启用 AI</strong><small>只在你点「AI 收藏」后，才把这个公开仓库的基本资料、README 简介、相关偏好和你当前账号的全部列表名称发给所选 AI 服务。名称包括现在的私密列表和今后新建的列表。私密列表不会隐藏公开仓库的 Star。</small></span>
+            </label>
+            <label class="choice">
+              <input type="radio" name="githubConsent" id="githubConsentManual" value="manual">
+              <span><strong>仅手动分类</strong><small>不调用 AI，仍可搜索列表、手选和新建；每次写入 GitHub 前都要你确认。</small></span>
+            </label>
+          </div>
+          <label class="switch-row" for="githubLearning">
+            <span>
+              <strong>记住我的改选习惯</strong>
+              <small>核实保存成功后，将用途和列表编号保留在本机。推荐时只附用途、候选序号和次数。</small>
+            </span>
+            <input class="switch" id="githubLearning" type="checkbox">
+          </label>
+          <div class="btn-row">
+            <button id="githubSave" type="button" class="btn primary">保存许可</button>
+            <span id="githubAIStatus" class="status" role="status" aria-live="polite"></span>
+          </div>
+          <div class="platform-ai-clear">
+            <button id="githubClear" type="button" class="btn">清除这个账号的改选习惯（保留同意）</button>
+            <p class="hint">只清本机记录的改选习惯，同意和许可不变。</p>
+          </div>
+        </div>
+        <div class="platform-withdraw">
+          <button id="githubDisconnect" type="button" class="btn danger-text" hidden>关闭并撤回 GitHub 权限</button>
+          <p class="hint" id="githubDisconnectHint" hidden>同时撤回当前账号的 GitHub AI 许可。保留收藏、历史、改选习惯和其他平台设置。</p>
+        </div>
+      </div>
+    </section>
     <!-- 进阶设置 -->
     <section class="sec" id="sec-adv">
       <div class="sec-head">
@@ -292,5 +354,6 @@
 <script src="ai-services.js"></script>
 <script src="demo.js"></script>
 <script src="options.js"></script>
+<script src="platform-settings.js"></script>
 </body>
 </html>

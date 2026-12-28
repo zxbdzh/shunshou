@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const sources = ['lib/classify', 'lib/decision', 'content/video-flow'].map(name =>
+const sources = ['core/platforms', 'platforms/bilibili/adapter', 'lib/classify', 'lib/decision', 'content/video-flow'].map(name =>
   readFileSync(new URL(`../src/${name}.js`, import.meta.url), 'utf8'));
 
 function session({ saved = [], auto = false, answer, pause = true } = {}) {
@@ -30,11 +30,12 @@ function session({ saved = [], auto = false, answer, pause = true } = {}) {
     if (answer) return answer(state);
     return { ok: true, text: '{"suggestions":[{"folder":"早餐","confidence":0.94},{"folder":"烘焙","confidence":0.61}]}' };
   } };
-  const context = vm.createContext({ BAF, chrome: { runtime } });
+  const context = vm.createContext({ BAF, chrome: { runtime }, URL, location: { href: 'https://www.bilibili.com/video/BV1xx?p=1' } });
   sources.forEach(source => vm.runInContext(source, context));
   state.run = triple => BAF.videoFlow.run({ triple, active: () => state.active, video: { title: '松饼' },
     resolveAid: async () => '88', show: () => panel, close() { state.active = false; },
     choose(enabled) { state.choosing = enabled; }, finish() { state.choosing = false; } });
+  state.read = () => BAF.videoFlow.readLocations(async () => '88', () => state.active);
   return state;
 }
 
@@ -114,4 +115,13 @@ test('三连只提醒同账号同视频新增加的收藏，点开才询问再�
   await s.decision.save('copy');
   assert.equal(s.writes[0].mode, 'copy');
   assert.equal(s.writes[0].from, undefined);
+});
+
+test('读回收藏位置沿用适配器读到的原始 mid 和 aid 类型', async () => {
+  const s = session({ saved: [1, 3] });
+  const before = await s.read();
+  assert.equal(before.mid, 5);
+  assert.equal(before.aid, '88');
+  assert.deepEqual(before.originals.map(f => f.id), [1, 3]);
+  assert.equal(before.folders[2].fav_state, 1);
 });

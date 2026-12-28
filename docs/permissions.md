@@ -10,7 +10,11 @@
 | `https://api.bilibili.com/*` | 核对登录状态和收藏位置，读取视频资料、评论及收藏夹，执行收藏、移动、新建和撤销。 |
 | `https://api.tavily.com/*`、`https://api.anysearch.com/*` | 仅在视频页选择相应搜索服务且需要补充信息时使用，整理旧收藏不调用。 |
 
-没有申请 `tabs`、`activeTab`、`scripting` 或 `cookies` 权限。整理页用 `chrome.tabs.query` 按地址查找已打开的 B 站页面，没有可用页面时会临时打开后台标签页。浏览器为 B 站请求携带登录 Cookie，内容脚本读取 `bili_jct` 以校验对 B 站的写入。
+没有申请 `tabs`、`activeTab` 或 `cookies` 权限。整理页用 `chrome.tabs.query` 按地址查找已打开的 B 站页面，没有可用页面时会临时打开后台标签页。浏览器为 B 站请求携带登录 Cookie，内容脚本读取 `bili_jct` 以校验对 B 站的写入。
+
+## 按需启用 GitHub
+
+在「支持的平台」开启时才申请可选的 `scripting` 和 `https://github.com/*`，用于挂载入口、核实当前账号、在后台仓库标签页读取列表和按确认操作原生菜单。只在顶层页面运行。关闭开关会停用入口并取消未提交的读取；「关闭并撤回 GitHub 权限」还会撤回当前账号的 GitHub AI 许可和可选权限。若 AI 服务直接使用 github.com 则保留共用的主机权限。站点授权不代表同意发送资料给 AI。
 
 ## 接入 AI 服务时申请的网站
 
@@ -20,6 +24,6 @@
 
 ## 执行范围
 
-- [清单](../manifest.json)列出视频页脚本和加载顺序。[后台脚本](../src/background/service-worker.js)只加载扩展包内的 AI 和搜索模块，更新不会向 B 站页面注入公告。
+- [后台脚本](../src/background/service-worker.js) 按来源和文档身份核对请求。GitHub 页面不能直接调用 B 站的模型或搜索消息，推荐由后台按当前账号与服务来源授权发送。
 - [接口桥接](../src/content/bridge.js)只转发登录状态、收藏夹列表、夹内视频、收藏变动和新建收藏夹这五类操作。写入通过 B 站页面执行。
 - 推荐理由、视频标题等外部文本以文本节点或转义后的内容显示。后台不会把 AI 或搜索服务的原始错误内容交给视频页或整理草稿。

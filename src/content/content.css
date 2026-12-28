@@ -59,7 +59,7 @@
   font: 13px/1.6 var(--baf-font);
   /* 从靠近入口的一侧展开，全屏时从中心展开。 */
   transform-origin: var(--baf-origin, 50% 0);
-  animation: baf-pop var(--baf-dur-fast) var(--baf-ease) both;
+  /* 开场、逐行错开、高度过渡和收起统一由 src/ui/motion.js 播放，这里不再叠一套 CSS 动画。 */
 }
 
 /* 面板本身只用来接住焦点，焦点环留给里面的控件 */
@@ -67,12 +67,6 @@
   outline: none;
 }
 
-@keyframes baf-pop {
-  from {
-    opacity: 0;
-    transform: scale(.98);
-  }
-}
 
 .baf-panel-head {
   flex: none;
@@ -122,17 +116,6 @@
 }
 .baf-panel-body:has(+ .baf-panel-foot:empty) { padding-bottom: 12px; }
 
-/* 状态切换（加载 → 候选 → 成功或失败）时，新内容轻微上浮淡入 */
-.baf-panel-body > * {
-  animation: baf-swap var(--baf-dur-fast) var(--baf-ease) both;
-}
-
-@keyframes baf-swap {
-  from {
-    opacity: 0;
-    transform: translateY(3px);
-  }
-}
 
 .baf-panel-foot {
   flex: none;

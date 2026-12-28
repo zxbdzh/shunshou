@@ -12,6 +12,9 @@ test('使用 Manifest V3 且不申请全站权限', () => {
   assert.equal(manifest.manifest_version, 3);
   assert.ok(!manifest.host_permissions.includes('<all_urls>'));
   assert.deepEqual(manifest.permissions, ['storage']);
+  assert.deepEqual(manifest.optional_permissions, ['scripting']);
+  assert.ok(!manifest.host_permissions.some(origin => origin.includes('github.com')));
+  assert.ok(!manifest.content_scripts.some(rule => rule.matches.some(origin => origin.includes('github.com'))));
 });
 
 test('仅首次安装打开示例，更新时不唤起页面或注入公告', () => {
@@ -59,6 +62,9 @@ test('全站 bridge 先注入，视频页入口依赖它提供的 BAF.api', () =
   // storage 必须最先加载，入口脚本必须最后，其余顺序不锁死。
   assert.equal(script.js[0], 'src/lib/storage.js');
   assert.equal(script.js.at(-1), 'src/content/content.js');
+  const registry = script.js.indexOf('src/core/platforms.js');
+  const adapter = script.js.indexOf('src/platforms/bilibili/adapter.js');
+  assert.ok(registry >= 0 && registry < adapter && adapter < script.js.indexOf('src/content/video-flow.js'));
   for (const file of [...bridge.js, ...script.js]) {
     assert.ok(existsSync(join(root, file)), `缺少 ${file}`);
   }

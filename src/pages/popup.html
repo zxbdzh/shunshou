@@ -108,6 +108,7 @@
     border-top: 1px solid var(--line);
   }
   .foot-links { display: flex; gap: 4px; }
+  .foot-links[hidden] { display: none; }
   .foot-links .link { padding-left: 6px; }
   .status { font-size: 13px; color: var(--muted); }
   .status.ok { color: var(--ok); }
@@ -115,6 +116,11 @@
   @media (prefers-reduced-motion: reduce) {
     * { transition: none !important; animation: none !important; }
   }
+  /* GitHub 页签和下面各行同一种排版：标题在左，状态在右 */
+  #github { border-top: 0; }
+  #githubState { flex: none; color: var(--muted); }
+  #githubState.enabled { color: var(--ok); }
+  #platformSettings { color: var(--brand); padding-inline: 0; font-weight: 600; }
 </style>
 </head>
 <body>
@@ -139,6 +145,13 @@
       <button id="retryLoad" type="button" class="link">重试</button>
     </div>
 
+    <div id="github" class="row" hidden>
+      <span>
+        <strong>GitHub 收藏</strong>
+        <small id="githubHint"></small>
+      </span>
+      <span id="githubState"></span>
+    </div>
     <!-- 还没配好 AI 服务：先去体验本地示例，或者直接去设置 -->
     <div id="needSetup" class="row" hidden>
       <span>
@@ -180,6 +193,8 @@
   </div>
 
   <div class="foot">
+    <a id="platformSettings" class="link" href="options.html#sec-platforms" target="_blank" hidden>管理平台</a>
+    <a id="githubHistory" class="link" href="manage.html#github-history" target="_blank" hidden>GitHub 历史</a>
     <span class="foot-links">
       <a class="link" href="manage.html" target="_blank">整理收藏夹</a>
       <a class="link" href="manage.html#sec-history" target="_blank">操作历史</a>

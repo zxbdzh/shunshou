@@ -5,6 +5,7 @@
   "version": "0.3.1",
   "description": "__MSG_extDescription__",
   "permissions": ["storage"],
+  "optional_permissions": ["scripting"],
   "icons": {
     "16": "src/assets/icon-16.png",
     "32": "src/assets/icon-32.png",
@@ -39,8 +40,11 @@
         "src/lib/history.js",
         "src/lib/transfer.js",
         "src/lib/video-save.js",
+        "src/core/platforms.js",
+        "src/platforms/bilibili/adapter.js",
         "src/content/video-flow.js",
         "src/content/player.js",
+        "src/ui/motion.js",
         "src/content/panel.js",
         "src/content/content.js"
       ],
