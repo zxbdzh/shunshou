@@ -345,6 +345,84 @@ test('授权后的推荐首选可一次确认；未点击时不提交，未授�
   await flush();
   assert.equal(manual.sent.length, 0);
 });
+function preselect(ctx) {
+  ctx.panel.preview({ accountId: 'u-1', collections: snapshot().collections }, 'alice');
+  assert.ok(!ctx.dock().hidden);
+  assert.equal(buttonAnywhere(ctx, 'AI 推荐'), null);
+  assert.equal(buttonAnywhere(ctx, '新建列表'), null);
+  const search = inputAnywhere(ctx, '搜索已有列表');
+  search.value = '开发';
+  search.dispatch('input');
+  const row = findAll(ctx.body(), n => n.tagName === 'LI')[0];
+  row.dispatch('click', { isTrusted: true });
+  assert.match(ctx.text(), /已预选/);
+  assert.equal(buttonAnywhere(ctx, 'Star 并加入'), null);
+}
+
+test('预选不提交，核对后按编号保留改名目标和搜索，不自动推荐', async () => {
+  const ctx = setup();
+  preselect(ctx);
+  const fresh = snapshot();
+  fresh.collections[1].title = '工程';
+  ctx.panel.show({ ...fresh, canRecommend: true });
+  await flush();
+  assert.deepEqual(ctx.sent, []);
+  assert.equal(inputAnywhere(ctx, '搜索已有列表').value, '开发');
+  assert.match(ctx.text(), /开发工具」已改名为「工程/);
+  assert.ok(buttonByText(ctx.dock(), 'Star 并加入「工程」'));
+  buttonByText(ctx.body(), 'AI 推荐').dispatch('click', { isTrusted: true });
+  await flush();
+  assert.equal(ctx.sent[0].explicit, true);
+});
+
+test('原编号消失即使同名也不能提交，已加入时也不重复提交', async () => {
+  for (const joined of [true, false]) {
+    const ctx = setup();
+    preselect(ctx);
+    const fresh = snapshot();
+    if (joined) fresh.membershipIds.push('L2');
+    else fresh.collections[1].id = 'different';
+    ctx.panel.show({ ...fresh, canRecommend: true });
+    await flush();
+    assert.match(ctx.text(), joined ? /无需重复提交/ : /请重新选择/);
+    assert.equal(buttonAnywhere(ctx, 'Star 并加入'), null);
+    assert.deepEqual(ctx.sent, []);
+  }
+});
+
+test('失败只保留经核实的同账号预选，重新读取绑定新请求，未核实则隐藏', async () => {
+  const ctx = setup();
+  preselect(ctx);
+  ctx.panel.fail('菜单未打开', 'u-1');
+  assert.match(ctx.text(), /目录未更新/);
+  assert.equal(buttonAnywhere(ctx, 'AI 推荐'), null);
+  buttonAnywhere(ctx, '重新读取').dispatch('click', { isTrusted: true });
+  assert.equal(ctx.calls.reread, 1);
+  ctx.panel.retry('req-2');
+  ctx.panel.show(snapshot());
+  buttonByText(ctx.dock(), 'Star 并加入').dispatch('click', { isTrusted: true });
+  await flush();
+  assert.deepEqual(ctx.sent, [{ type: 'github:save', requestId: 'req-2', collectionId: 'L2' }]);
+  const other = setup();
+  preselect(other);
+  other.panel.fail('账号已变化', 'u-2');
+  assert.doesNotMatch(other.text(), /开发工具/);
+});
+
+test('预选末行后失败增高底栏仍贴底，清除预览后不残留目录和搜索词', () => {
+  const ctx = setup();
+  preselect(ctx);
+  const body = ctx.body();
+  Object.assign(body, { scrollHeight: 1000, clientHeight: 400, scrollTop: 590 });
+  ctx.panel.fail('网络中断', 'u-1');
+  // 模拟节点不做浏览器的最大值裁剪，赋为 scrollHeight 即表示滚到末尾。
+  assert.equal(body.scrollTop, body.scrollHeight);
+  ctx.panel.clearPreview();
+  assert.doesNotMatch(ctx.text(), /开发工具|已预选/);
+  assert.match(ctx.text(), /目录缓存已清除/);
+  assert.deepEqual(ctx.sent, []);
+});
+
 test('读取失败只显示错误，不发任何写入或 AI 消息', async () => {
   const ctx = setup();
   ctx.panel.fail('列表没有读全，请重新打开。');

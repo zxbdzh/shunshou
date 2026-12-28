@@ -12,7 +12,9 @@
   const { icon } = BAF.snapshotPanel;
   const CSS = `
 .baf-gh-msg { margin: 12px 9px 6px; color: var(--muted); }
-.baf-gh-msg.is-error { color: var(--danger); }
+.baf-gh-msg.is-error, .baf-gh-preview .is-error { color: var(--danger); }
+.baf-gh-preview { display: flex; gap: 8px; align-items: center; justify-content: space-between; padding: 2px 8px; color: var(--muted); }
+.baf-gh-preview button { flex: none; }
 .baf-snap-fields.baf-gh-fields { margin-bottom: 12px; }
 /* 推荐和列表共用正文，桌面首屏尽量放下三条推荐，窄窗让出安全边距。 */
 .baf-snap { width: min(398px, calc(100vw - 16px)); max-height: min(600px, calc(100dvh - 16px)); }
@@ -52,6 +54,7 @@
 /* 主操作在正文之外的固定底栏：列表滚动时不被遮挡，也不会从下方露出半行。 */
 .baf-gh-dock .baf-gh-new { margin: 0 0 8px; }
 .baf-gh-dock .baf-gh-actions { margin: 0; }
+.baf-gh-dock .baf-gh-msg { margin: 2px 8px 8px; }
 .baf-gh-dock .baf-gh-btn.is-primary { width: 100%; }
 .baf-gh-dock .baf-gh-btn.is-toggle { width: 100%; color: var(--muted); }
 .baf-gh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 9px 4px; }
@@ -101,11 +104,14 @@
   }
 
   function open(options = {}) {
-    const { anchor, label = 'AI 收藏', subtitle = '', requestId, onClose, onReread } = options;
+    const { anchor, label = 'AI 收藏', subtitle = '', onClose, onRetry, onReread } = options;
+    let { requestId } = options;
     const state = {
       phase: 'loading',
       message: '正在读取列表…',
       snapshot: null,
+      preview: null,
+      notice: '',
       query: '',
       selectedId: '',
       newTitle: '',
@@ -133,7 +139,7 @@
     }
 
     function collections() {
-      return Array.isArray(state.snapshot && state.snapshot.collections) ? state.snapshot.collections : [];
+      return state.snapshot?.collections ?? state.preview?.collections ?? [];
     }
 
     function starred() {
@@ -174,9 +180,13 @@
       const focused = scope.activeElement;
       const field = focused?.tagName === 'INPUT' ? focused.getAttribute('aria-label') : null;
       const caret = field && [focused.selectionStart, focused.selectionEnd];
+      const scroll = root.scrollTop;
+      // 末行滚入视口后下方还有列表留白。核对结果增高底栏时继续贴底，防止裁掉末行。
+      const atEnd = scroll > 0 && root.scrollHeight - root.clientHeight - scroll <= 16;
       api.update({});
+      if (state.phase === 'ready' || state.preview) root.scrollTop = atEnd ? root.scrollHeight : scroll;
       // 推荐返回时不要丢弃正在键入的新名称或搜索光标；新建输入框在底栏里，root 里找不到。
-      if (field && state.phase === 'ready' && !state.busy) {
+      if (field && (state.phase === 'ready' || state.preview) && !state.busy) {
         const input = [...(dock ? dock.querySelectorAll('input') : []), ...root.querySelectorAll('input')]
           .find(node => node.getAttribute('aria-label') === field);
         input?.focus({ preventScroll: true });
@@ -185,8 +195,9 @@
     }
 
     function select(id) {
-      if (state.busy) return;
+      if (state.busy || (!state.preview && state.phase !== 'ready')) return;
       state.selectedId = state.selectedId === id ? '' : id;
+      state.notice = '';
       state.newTitle = '';
       state.composing = false;
       state.focusId = id;
@@ -220,6 +231,7 @@
       if (!payload || !requestId) return;
       state.busy = true;
       state.phase = 'ready';
+      state.notice = '';
       state.message = '正在提交…';
       render();
       send({ type: 'github:save', requestId, ...payload }).then(applyResponse);
@@ -238,7 +250,7 @@
 
     // 首次自动推荐不带 explicit；用户点「AI 推荐 / 重试」时带 explicit，后台据此区分重试。
     function requestRecommend(explicit = false) {
-      if (state.busy || state.recommend.state === 'loading' || !requestId) return;
+      if (state.phase !== 'ready' || state.busy || state.recommend.state === 'loading' || !requestId) return;
       state.recommend = { state: 'loading' };
       render();
       send(explicit ? { type: 'github:recommend', requestId, explicit: true }
@@ -333,6 +345,7 @@
       });
       // 新建区默认折叠：首屏只留推荐和列表，展开后再输入名称。
       onClick(toggle, () => {
+        state.notice = '';
         state.composing = !state.composing;
         if (!state.composing) state.newTitle = '';
         syncControls();
@@ -343,9 +356,13 @@
       onClick(submit, submitSave);
 
       container.replaceChildren(msg, fields, ready, result);
-      dockNode.replaceChildren(newBox, actions);
+      const notice = el('div', 'baf-gh-msg');
+      notice.setAttribute('role', 'status');
+      dockNode.replaceChildren(notice, newBox, actions);
 
       function syncControls() {
+        notice.hidden = !state.notice;
+        notice.textContent = state.notice;
         const payload = targetPayload();
         submit.textContent = state.busy ? '正在提交…' : submitLabel();
         submit.disabled = state.busy || !payload;
@@ -374,7 +391,8 @@
         const suggested = [...reasons.keys()];
         const rank = item => members.has(item.id) ? -1 : reasons.has(item.id) ? suggested.indexOf(item.id) : 4;
         rows.sort((a, b) => rank(a) - rank(b));
-        summary.textContent = `已加入 ${members.size} / ${collections().length}`;
+        summary.textContent = state.preview ? `上次读取 · ${collections().length} 个列表`
+          : `已加入 ${members.size} / ${collections().length}`;
         list.replaceChildren();
         rows.forEach((item, index) => {
           const member = members.has(item.id);
@@ -392,7 +410,10 @@
             badge.append(icon('check'), el('span', '', '已加入'));
             row.append(badge);
           } else {
-            if (reason) {
+            if (state.preview && state.selectedId === item.id) {
+              badge.append(el('span', '', '已预选'));
+              row.append(badge);
+            } else if (reason) {
               badge.append(el('span', '', state.selectedId === item.id ? '已选择' : '推荐'));
               row.append(badge);
             }
@@ -414,6 +435,7 @@
       }
 
       function renderReco() {
+        if (state.preview) return;
         reco.replaceChildren();
         const recoState = state.recommend;
         if (recoState.state === 'idle') {
@@ -519,7 +541,8 @@
 
       msg.textContent = state.message;
       msg.className = state.phase === 'error' ? 'baf-gh-msg is-error' : 'baf-snap-message';
-      msg.hidden = !state.message;
+      msg.hidden = !!state.preview || !msg.textContent;
+      msg.setAttribute('role', 'status');
       fields.replaceChildren();
       if (state.snapshot) {
         const account = state.snapshot.account;
@@ -533,10 +556,29 @@
         fields.append(star);
       }
       fields.hidden = !state.snapshot;
-      ready.hidden = state.phase !== 'ready';
+      ready.hidden = state.phase !== 'ready' && !state.preview;
       result.hidden = state.phase !== 'result';
       // 结果页不需要主操作底栏，避免旧按钮悬在底部。
       dockNode.hidden = state.phase !== 'ready';
+      if (state.preview || state.phase === 'error') {
+        // 预览没有可提交的快照，底栏不挂载提交、新建或 AI 控件。
+        const info = el('div', 'baf-gh-preview');
+        if (state.preview) {
+          const status = el('span', state.phase === 'error' ? 'is-error' : '', state.message);
+          status.setAttribute('role', 'status');
+          info.append(status);
+          search.disabled = false;
+          reco.hidden = true;
+          refreshList();
+        }
+        if (state.phase === 'error') {
+          const retry = button('重新读取');
+          onClick(retry, () => { if (!closed && state.phase === 'error') (onRetry || onReread)?.(); });
+          info.append(retry);
+        }
+        dockNode.replaceChildren(info);
+        dockNode.hidden = false;
+      }
       if (state.phase === 'ready') {
         if (state.recommend.state === 'done') {
           const again = button('重新推荐');
@@ -572,9 +614,41 @@
     });
 
     return {
+      clearPreview() {
+        if (closed || !state.preview) return;
+        state.preview = null;
+        state.query = state.selectedId = '';
+        state.message = state.phase === 'loading' ? '正在读取列表…' : '目录缓存已清除，请重新读取。';
+        render();
+      },
+      preview(catalog, login) {
+        if (closed || state.phase !== 'loading' || state.preview || !catalog.collections?.length) return;
+        state.preview = { accountId: catalog.accountId, collections: catalog.collections };
+        state.message = login + ' · 正在核对仓库，可先预选列表';
+        render();
+      },
+      retry(nextId) {
+        if (closed || state.phase !== 'error') return;
+        requestId = nextId;
+        state.phase = 'loading';
+        state.snapshot = null;
+        state.message = state.preview ? '正在重新核对仓库…' : '正在读取列表…';
+        render();
+      },
       // 读取完成：展示快照并开放手选、推荐和提交。
       show(snapshot) {
         if (closed) return;
+        const preselected = state.preview && state.selectedId;
+        const oldTitle = preselected && titleOf(preselected);
+        if (state.preview && snapshot.account.id !== state.preview.accountId) {
+          state.preview = null;
+          state.query = state.selectedId = '';
+          state.phase = 'error';
+          state.message = '账号已变化，请重新读取。';
+          render();
+          return;
+        }
+        state.preview = null;
         state.snapshot = snapshot;
         if (snapshot.readOnly) {
           const selected = snapshot.collections.filter(c => snapshot.membershipIds.includes(c.id));
@@ -586,22 +660,33 @@
         }
         state.phase = 'ready';
         state.message = '';
-        state.selectedId = '';
+        if (preselected) {
+          const title = titleOf(preselected);
+          if (!title || snapshot.membershipIds.includes(preselected)) {
+            state.selectedId = '';
+            state.notice = title ? `已加入「${title}」，无需重复提交。` : '预选的列表已不存在，请重新选择。';
+          } else if (oldTitle !== title) {
+            state.notice = `「${oldTitle}」已改名为「${title}」，请核对后再提交。`;
+          }
+        }
         state.newTitle = '';
         state.composing = false;
         state.isPrivate = false;
-        state.query = '';
         state.recommend = { state: 'idle' };
         state.result = null;
         state.resultError = '';
         state.resultCode = '';
-        if (snapshot.canRecommend) requestRecommend();
+        if (snapshot.canRecommend && !preselected) requestRecommend();
         else render();
       },
-      fail(message) {
+      fail(message, verifiedActor) {
         if (closed) return;
         state.phase = 'error';
-        state.message = message;
+        if (!verifiedActor || verifiedActor !== state.preview?.accountId) {
+          state.preview = null;
+          state.query = state.selectedId = '';
+        }
+        state.message = state.preview ? '目录未更新。' + message : message;
         render();
       },
       close(settings) {

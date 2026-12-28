@@ -732,6 +732,27 @@ test('禁用消息卸载入口并允许重新注入，未完成请求被取消',
   assert.equal(env.chrome.listeners.length, 1);
 });
 
+test('目录预览只接受同一账号、请求号和仓库，数字账号变更即移除面板', async () => {
+  const { env, toolbar } = createRepoPage();
+  env.document.metas['octolytics-actor-id'] = '5';
+  env.chrome.state.prepare = () => new Promise(() => {});
+  const sandbox = load(env);
+  await flush();
+  findEntry(toolbar).dispatch('click', { isTrusted: true });
+  const requestId = env.chrome.sent.find(m => m.type === 'platform:prepare').requestId;
+  const catalog = { type: 'github:catalog', requestId, repo: 'octo/demo', accountId: '5',
+    collections: [{ id: '1', title: '目录测试' }] };
+  for (const patch of [{ accountId: '6' }, { repo: 'octo/other' }, { requestId: 'old' }]) {
+    env.chrome.listeners[0]({ ...catalog, ...patch });
+    assert.doesNotMatch(textOf(findPanel(env.document).__shadow), /目录测试/);
+  }
+  env.chrome.listeners[0](catalog);
+  assert.match(textOf(findPanel(env.document).__shadow), /目录测试/);
+  env.document.metas['octolytics-actor-id'] = '6';
+  sandbox.BAF.githubEntry.sync();
+  assert.equal(findPanel(env.document), null);
+});
+
 test('久置与切换标签不取消面板，离开文档时清理一次且迟到数据不复活', async () => {
   const { env, toolbar } = createRepoPage();
   const ready = deferred();

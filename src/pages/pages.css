@@ -387,6 +387,9 @@ input[type=checkbox]:not(.switch):focus-visible { outline: 2px solid var(--baf-b
 .platform-ai .switch-row { margin-top: 14px; }
 .platform-ai .btn-row { margin-top: 12px; }
 /* 高危操作各自单独一行，不和日常保存挤在同一排 */
+.platform-catalog { margin-top: 16px; display: flex; align-items: center; flex-wrap: wrap; gap: 10px 20px; }
+.platform-catalog > div { flex: 1 1 280px; min-width: 0; }
+.platform-catalog .hint { margin: 3px 0 0; }
 .platform-ai-clear { margin-top: 12px; }
 .platform-ai-clear .hint { margin: 6px 0 0; }
 .platform-withdraw { padding: 14px 20px 14px 58px; border-top: 1px solid var(--baf-line); }

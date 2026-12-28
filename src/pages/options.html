@@ -188,6 +188,13 @@
             <button id="githubSave" type="button" class="btn primary">保存许可</button>
             <span id="githubAIStatus" class="status" role="status" aria-live="polite"></span>
           </div>
+          <div class="platform-catalog">
+            <div><strong>列表目录缓存</strong>
+              <p class="hint">本机保留 7 天，含私密列表名。只用于搜索和预选，不代表仓库已加入。</p>
+              <p class="hint" id="githubCatalogStatus" role="status"></p>
+            </div>
+            <button type="button" class="btn" id="githubClearCatalog" disabled>清除目录缓存</button>
+          </div>
           <div class="platform-ai-clear">
             <button id="githubClear" type="button" class="btn">清除这个账号的改选习惯（保留同意）</button>
             <p class="hint">只清本机记录的改选习惯，同意和许可不变。</p>

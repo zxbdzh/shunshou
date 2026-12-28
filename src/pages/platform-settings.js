@@ -14,6 +14,8 @@
   const learning = $('githubLearning');
   const saveBtn = $('githubSave');
   const clearBtn = $('githubClear');
+  const catalogStatus = $('githubCatalogStatus');
+  const clearCatalog = $('githubClearCatalog');
   const aiStatus = $('githubAIStatus');
 
   const platform = (type, enabled) => chrome.runtime.sendMessage({ type, platform: 'github', enabled });
@@ -34,10 +36,16 @@
     learning.disabled = !consentAi.checked || aiBusy;
   }
 
+  function renderCatalog(at) {
+    clearCatalog.disabled = aiBusy || !Number.isFinite(at);
+    catalogStatus.textContent = Number.isFinite(at) ? '上次更新：' + new Date(at).toLocaleString() : '当前账号暂无缓存';
+  }
+
   function renderAccount(result) {
     shown = result;
     aiBox.hidden = !result;
     if (!result) return;
+    renderCatalog(result.catalogAt);
     accountEl.textContent = `当前账号：${result.account.name}`;
     if (!result.configured) {
       aiState.textContent = '还没有配置 AI 服务，先在上面保存服务，才能同意启用 AI。手动分类不受影响。';
@@ -201,8 +209,30 @@
     write({ type: 'github:clear' }, '已清除改选习惯，许可保持不变。');
   });
 
+  clearCatalog.addEventListener('click', async () => {
+    if (aiBusy || busy || !shown || clearCatalog.disabled) return;
+    clearCatalog.disabled = true;
+    try {
+      const account = await recheck();
+      if (!account) return;
+      const result = await github({ type: 'github:clearCatalog', accountId: account.account.id });
+      if (result?.ok && result.account?.id === shown?.account.id) {
+        shown.catalogAt = null;
+        catalogStatus.textContent = '目录缓存已清除，收藏和历史不变。';
+      } else {
+        catalogStatus.textContent = '未能清除目录缓存，请重新确认账号。';
+      }
+    } finally {
+      clearCatalog.disabled = !Number.isFinite(shown?.catalogAt);
+    }
+  });
+
   chrome.storage.onChanged.addListener((changes, area) => {
     if (!busy && area === 'local' && changes['platform:github']) refresh();
+    if (!busy && area === 'local' && shown && changes.baf_github_catalogs) {
+      shown.catalogAt = changes.baf_github_catalogs.newValue?.[shown.account.id]?.at ?? null;
+      renderCatalog(shown.catalogAt);
+    }
   });
   setClearing(false);
   refresh();

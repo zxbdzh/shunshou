@@ -90,6 +90,10 @@
     document.documentElement.setAttribute('data-baf-gh-style', '');
   }
 
+  function actorId() {
+    return document.querySelector('meta[name="octolytics-actor-id"]')?.getAttribute('content') || '';
+  }
+
   function readLogin() {
     const meta = document.querySelector('meta[name="user-login"]');
     const value = meta && String(meta.getAttribute('content') || '').trim();
@@ -272,7 +276,8 @@
       if (!keep.has(record.element) || !record.element.isConnected) removeEntry(record);
     }
     for (const request of [...pending.values()]) {
-      if (!request.record.element.isConnected || request.record.repo !== request.repo || request.login !== login) {
+      if (!request.record.element.isConnected || request.record.repo !== request.repo ||
+          request.login !== login || request.actor !== actorId()) {
         cancelRequest(request.requestId);
       }
     }
@@ -291,33 +296,41 @@
     }
   }
 
-  function read(record) {
+  function read(record, retry = false) {
     // 在局部刷新与下一帧重新挂载之间点击，也要核对仓库及账号。
     sync();
     if (stopped || !record.element.isConnected || mounted.get(record.host) !== record) return;
     const login = readLogin();
     if (!login) return;
-    if (record.requestId) cancelRequest(record.requestId);
-    if (current) current.close({ restoreFocus: false });
+    const resume = retry && current && current.requestId === record.requestId && pending.has(record.requestId);
+    if (retry && !resume) return;
+    if (resume) pending.delete(record.requestId);
+    else {
+      if (record.requestId) cancelRequest(record.requestId);
+      if (current) current.close({ restoreFocus: false });
+    }
 
     const requestId = `baf-gh-${++seq}-${Math.random().toString(36).slice(2, 10)}`;
     record.requestId = requestId;
     record.login = login;
-    pending.set(requestId, { requestId, record, repo: record.repo, login });
+    const actor = actorId();
+    pending.set(requestId, { requestId, record, repo: record.repo, login, actor });
     record.element.setAttribute('aria-expanded', 'true');
 
-    current = githubPanel.open({
+    if (resume) current.retry(requestId);
+    else current = githubPanel.open({
       label: 'AI 收藏',
       subtitle: record.repo,
       anchor: record.element,
       requestId,
-      onClose: () => cancelRequest(requestId),
+      onClose: () => cancelRequest(record.requestId),
+      onRetry: () => read(record, true),
       onReread: () => read(record)
     });
     current.requestId = requestId;
 
-    const fail = message => {
-      if (current && current.requestId === requestId) current.fail(message);
+    const fail = (message, verifiedActor) => {
+      if (current && current.requestId === requestId) current.fail(message, verifiedActor);
     };
 
     runtime.sendMessage({
@@ -327,12 +340,12 @@
       requestId
     }).then(response => {
       if (stopped || !pending.has(requestId) || record.requestId !== requestId) return;
-      if (readLogin() !== login || !record.element.isConnected) return cancelRequest(requestId);
+      if (readLogin() !== login || actor !== actorId() || !record.element.isConnected) return cancelRequest(requestId);
       if (!response || response.ok !== true || !response.snapshot) {
         const error = response && typeof response.error === 'string' && response.error.trim()
           ? response.error.trim().slice(0, 200)
           : READ_ERROR;
-        fail(error);
+        fail(error, response?.previewAccountId);
         return;
       }
       const snapshot = response.snapshot;
@@ -350,7 +363,21 @@
   }
 
   function onMessage(message) {
+    if (message?.type === 'github:catalog') {
+      const request = pending.get(message.requestId);
+      if (!request || current?.requestId !== message.requestId || request.repo !== message.repo ||
+          request.login !== readLogin() || !request.actor || request.actor !== message.accountId ||
+          actorId() !== request.actor || !request.record.element.isConnected) return;
+      current.preview(message, request.login);
+    }
     if (message?.type === 'platform:disable' && (!message.platform || message.platform === 'github')) release();
+  }
+
+  function onStorage(changes, area) {
+    if (area !== 'local' || !current) return;
+    const change = changes.baf_github_catalogs;
+    const actor = actorId();
+    if (change?.oldValue?.[actor] && !change.newValue?.[actor]) current.clearPreview();
   }
 
   function release() {
@@ -361,6 +388,7 @@
     panel.close({ restoreFocus: false });
     if (observer) observer.disconnect();
     runtime.onMessage.removeListener(onMessage);
+    chrome.storage?.onChanged?.removeListener(onStorage);
     for (const record of [...mounted.values()]) removeEntry(record);
     mounted.clear();
     if (current) {
@@ -378,6 +406,7 @@
     panel.close({ restoreFocus: false });
   }, { signal: abort.signal });
   runtime.onMessage.addListener(onMessage);
+  chrome.storage?.onChanged?.addListener(onStorage);
   runtime.sendMessage({ type: 'platform:status' }).then(status => {
     if (stopped) return;
     if (!status || status.ok !== true || status.enabled !== true) {
