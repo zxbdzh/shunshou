@@ -53,12 +53,13 @@
       },
       args: [sender.url, login]
     });
-    if (!result?.result) throw new Error();
+    if (!result?.result) throw failure('account_mismatch', '来源页地址或登录账号已变化');
     return result.result;
   }
 
   function readInPage(request) {
-    return globalThis.BAF.githubRepository.read(request);
+    // executeScript 不保证把页面异常传回后台，只带回分类码，不传页面文本。
+    return globalThis.BAF.githubRepository.read(request).catch(error => ({ readError: error?.code || 'unknown' }));
   }
 
   function writeInPage(request) {
@@ -109,7 +110,7 @@
     }
 
     async function ready(active, signal, previous = null) {
-      const error = previous ? failure('uncertain', '核对页面未出现自有的新文档') : new Error();
+      const error = previous ? failure('uncertain', '核对页面未出现自有的新文档') : failure('page_not_ready', '后台仓库页未就绪');
       const deadline = Date.now() + (previous ? RELOAD_TIMEOUT : PAGE_TIMEOUT);
       for (;;) {
         const checkedRevision = revision;
@@ -156,6 +157,7 @@
         func: name === 'write' ? writeInPage : readInPage,
         args: [request]
       });
+      if (name === 'read' && result?.result?.readError) throw failure(result.result.readError, '仓库读取失败');
       return result?.result;
     }
 
@@ -203,11 +205,12 @@
     return { start, ready, call, reloadAndRead, closeIfOwned, release, owned };
   }
 
-  async function readSnapshot({ sender, message, readers, active, signal }) {
+  async function readSnapshot({ sender, message, readers, active, signal, onSource }) {
     const { repo, login } = message;
     const sourcePage = isGitHubSource(sender);
     if (sourcePage ? !validate(sender.url, repo, login) : !validTarget(repo, login)) throw new Error();
     const accountId = sourcePage ? await checkSource(sender, login) : null;
+    if (accountId !== null) await onSource?.(accountId);
     if (!active()) return;
     const page = hiddenPage(sender, repo, readers);
     try {
@@ -218,10 +221,13 @@
       const cancelled = new Promise((_, reject) =>
         signal.addEventListener('abort', () => reject(new Error()), { once: true }));
       const snapshot = await Promise.race([cancelled, page.call('read', { repo, login })]);
-      if (!active() || !await page.owned() || snapshot?.account?.name !== login ||
+      if (snapshot?.account?.name !== login) throw failure('account_mismatch', '仓库页账号不一致');
+      if (!active() || !await page.owned() ||
           snapshot.item?.title !== repo || typeof snapshot.details?.starred !== 'boolean') throw new Error();
       if (accountId !== null &&
-          (snapshot.account.id !== accountId || await checkSource(sender, login) !== accountId)) throw new Error();
+          (snapshot.account.id !== accountId || await checkSource(sender, login) !== accountId)) {
+        throw failure('account_mismatch', '账号已变化');
+      }
       return snapshot;
     } finally {
       await page.closeIfOwned();

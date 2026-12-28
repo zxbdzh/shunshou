@@ -79,7 +79,8 @@ function ids(names) {
 }
 
 const SETTINGS_IDS = ['githubEnabled', 'githubDisconnect', 'githubDisconnectHint', 'githubStatus', 'githubLoginHint', 'githubAI', 'githubAccount', 'githubAIState',
-  'githubConsentAi', 'githubConsentManual', 'githubLearning', 'githubSave', 'githubClear', 'githubAIStatus'];
+  'githubConsentAi', 'githubConsentManual', 'githubLearning', 'githubSave', 'githubClear', 'githubAIStatus',
+  'githubCatalogStatus', 'githubClearCatalog'];
 
 function settingsPage(state = {}) {
   const els = ids(SETTINGS_IDS);
@@ -100,13 +101,17 @@ function settingsPage(state = {}) {
         if (message.type === 'github:account') {
           if (current.accountError) return { ok: false, error: current.accountError };
           return { ok: true, account: current.account, consent: current.consent,
-            origin: current.origin, configured: current.configured, learning: current.learning };
+            origin: current.origin, configured: current.configured, learning: current.learning, catalogAt: current.catalogAt };
         }
         if (message.type === 'github:consent') {
           current.consent = message.consent;
           current.learning = message.learning;
           return { ok: true, account: current.account, consent: current.consent,
             origin: current.origin, configured: current.configured, learning: current.learning };
+        }
+        if (message.type === 'github:clearCatalog') {
+          current.catalogAt = null;
+          return { ok: true, account: current.account, catalogAt: null };
         }
         if (message.type === 'github:clear') {
           return { ok: true, account: current.account, consent: current.consent,
@@ -204,6 +209,18 @@ test('保存许可带账号和服务来源，账号或来源变化时先要求�
   await flush();
   assert.equal(page.sent.filter(message => message.type === 'github:consent').length, 1, '换服务来源后不能沿用旧许可');
   assert.match(page.els.githubAIStatus.textContent, /服务来源已变化/);
+});
+
+test('独立清理列表目录，保留许可和改选习惯，不碰 GitHub', async () => {
+  const page = settingsPage({ catalogAt: Date.now(), consent: true, learning: true });
+  await flush();
+  assert.match(page.els.githubCatalogStatus.textContent, /上次更新/);
+  page.els.githubClearCatalog.click();
+  await flush();
+  assert.deepEqual(page.sent.at(-1), { type: 'github:clearCatalog', accountId: '1' });
+  assert.equal(page.els.githubClearCatalog.disabled, true);
+  assert.equal(page.current.consent && page.current.learning, true);
+  assert.ok(!page.types().includes('github:clear'));
 });
 
 test('清除改选习惯要点两次才执行，且不改动同意', async () => {

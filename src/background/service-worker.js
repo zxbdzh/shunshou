@@ -2,7 +2,7 @@
 // 内容脚本受页面 CORS 限制，不能直接请求任意模型接口，所以由后台代发。
 importScripts('../lib/storage.js', '../lib/ai-protocols.js', '../lib/websearch.js',
   '../core/platforms.js', '../platforms/github/adapter.js', 'github-ai.js',
-  'github-operations.js', 'github.js', 'platforms.js');
+  'github-operations.js', 'github-catalog.js', 'github.js', 'platforms.js');
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   // 扩展和浏览器更新也会触发这个事件，只有首次安装才展示示例。

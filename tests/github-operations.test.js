@@ -127,9 +127,12 @@ test('新建只认唯一新增编号和预期名称，记录可见性选择', as
   const before = snapshot({ starred: true });
   s.state.after = snapshot({ starred: true, membershipIds: ['list-9'],
     collections: [TOOL, { id: 'list-9', title: '下载' }] });
-  const created = structuredClone(await s.operations.run(s.context(), before,
+  let catalog;
+  const context = { ...s.context(), rememberCatalog: fresh => { catalog = fresh.collections; } };
+  const created = structuredClone(await s.operations.run(context, before,
     { type: 'create', title: '下载', isPrivate: false }));
   assert.equal(created.ok, true);
+  assert.deepEqual(catalog, s.state.after.collections);
   assert.equal(created.record.status, 'saved');
   assert.equal(created.record.collectionId, 'list-9');
   assert.equal(created.record.title, '下载');
