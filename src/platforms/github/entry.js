@@ -128,7 +128,7 @@
     const meta = document.querySelector('meta[name="octolytics-dimension-repository_public"]');
     const label = document.querySelector('#repo-title-component [data-testid="repo-visibility-label"]');
     if (meta && meta.getAttribute('content') !== 'true') return false;
-    return label ? ['Public', '公开', '公开仓库', '公開'].includes(label.textContent.trim()) : !!meta;
+    return label ? ['Public', '公开', '公共', '公开仓库', '公開'].includes(label.textContent.trim()) : !!meta;
   }
 
   // 结果卡通常没有公开标记。已知私库不挂入口，读取列表前由仓库页正向核实公开状态。
