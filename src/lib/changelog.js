@@ -5,7 +5,7 @@
   const CHANGELOG = [
     {
       version: '0.4.1',
-      date: '2026-12-28',
+      date: '2026-12-29',
       groups: {
         improve: [
           'GitHub 读过列表后，换仓库可以先搜索、预选。等核对完成再确认加入；有预选时不自动请求 AI',
