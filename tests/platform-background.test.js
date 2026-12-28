@@ -8,6 +8,7 @@ function extension(shared = {}) {
   const settings = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html#sec-platforms' };
   const state = { storage: shared.storage || {}, session: shared.session || {}, granted: true,
     opened: [], closed: [], calls: [], sourceOK: true, now: shared.now || 0 };
+  state.previews = [];
   const event = () => {
     const listeners = new Set();
     return { addListener: f => listeners.add(f), removeListener: f => listeners.delete(f),
@@ -24,7 +25,10 @@ function extension(shared = {}) {
     },
     onUpdated: event(),
     async query() { return [source.tab]; },
-    async sendMessage(id, message) { state.calls.push(message.type); },
+    async sendMessage(id, message, options) {
+      if (message.type === 'github:catalog') state.previews.push(structuredClone({ id, message, options }));
+      else state.calls.push(message.type);
+    },
     async get() { return state.tab; },
     async reload() {
       state.version = (state.version || 0) + 1;
@@ -63,7 +67,8 @@ function extension(shared = {}) {
   const permissions = { onRemoved: event(), contains: async () => state.granted };
   const chrome = { runtime, tabs, permissions, scripting, storage: { local: {
     async get(key, cb) { cb?.(state.storage); return state.storage; },
-    async set(values, cb) { Object.assign(state.storage, values); cb?.(); }
+    async set(values, cb) { Object.assign(state.storage, structuredClone(values)); cb?.(); },
+    async remove(key) { delete state.storage[key]; }
   }, session: {
     async setAccessLevel(options) { state.accessLevel = options.accessLevel; },
     async get(key) {
@@ -261,6 +266,78 @@ test('第三方平台只注册来源、入口和读取即可复用后台授权�
 });
 
 
+test('目录跨仓库、跨重启预览，先到原文档；预览阶段不能提交或推荐', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  assert.equal(s.previews.length, 0);
+  s = s.restart();
+  s.duringRead = async () => {
+    assert.deepEqual(s.previews, [{ id: 1, options: { documentId: 'source' }, message: {
+      type: 'github:catalog', requestId: 'req', repo: 'demo/another', accountId: '5', at: 0,
+      collections: [{ id: '12', title: '示例' }]
+    } }]);
+    for (const type of ['github:save', 'github:recommend']) {
+      assert.equal((await s.send({ type, requestId: 'req', collectionId: '12' })).ok, false);
+    }
+  };
+  const result = await s.prepare('demo/another');
+  assert.equal(result.ok, true);
+  assert.deepEqual(s.calls, []);
+  assert.equal(s.opened.length, 1);
+});
+
+test('过期、换号和撤权不返回原目录，满七天按上次完整读取时间失效', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s.actor = '8';
+  await s.prepare();
+  assert.equal(s.previews.length, 0);
+  assert.ok(s.storage.baf_github_catalogs['8']);
+  s.actor = '5';
+  s.now += 7 * 86400000;
+  await s.prepare();
+  assert.equal(s.previews.length, 0);
+  assert.equal(s.storage.baf_github_catalogs['8'], undefined);
+  s.granted = false;
+  s.permissions.onRemoved.fire({ permissions: ['scripting'] });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.storage.baf_github_catalogs, undefined);
+});
+
+test('清除仅限设置页当前账号，清除前的在途读取不得重新写回目录', async () => {
+  const s = extension();
+  const settings = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html' };
+  await s.configure(true);
+  await s.prepare();
+  s.actor = '6';
+  await s.prepare();
+  const msg = { type: 'github:clearCatalog', accountId: '6' };
+  assert.equal((await s.send(msg)).ok, false);
+  assert.equal((await s.send({ ...msg, accountId: '5' }, settings)).ok, false);
+  s.duringRead = async () => { assert.equal((await s.send(msg, settings)).ok, true); };
+  assert.equal((await s.prepare()).ok, true);
+  assert.deepEqual(Object.keys(s.storage.baf_github_catalogs), ['5']);
+  await s.configure(false);
+  assert.equal(s.storage.baf_github_catalogs, undefined);
+});
+
+test('读取失败不覆盖目录，仅原账号仍可核实时允许保留目录并分类提示', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s.now += 123;
+  s.snapshotPatch = { readError: 'menu_not_ready' };
+  const result = await s.prepare();
+  assert.match(result.error, /菜单没有打开/);
+  assert.equal(result.previewAccountId, '5');
+  assert.equal(s.storage.baf_github_catalogs['5'].at, 0);
+  assert.equal(s.session['baf_platform_job:1'], undefined);
+  s.duringRead = () => { s.actor = '6'; };
+  assert.ok(!(await s.prepare()).previewAccountId);
+});
+
 test('session 仅留可信写入快照和学习索引，排除仓库正文、密钥和模型原文', async () => {
   const s = extension();
   await s.configure(true);
@@ -286,7 +363,8 @@ test('session 仅留可信写入快照和学习索引，排除仓库正文、密
   assert.deepEqual(saved.snapshot.details, { starred: true });
   assert.deepEqual(saved.recommendation, { category: '工具', suggestions: [{ id: '12' }] });
   assert.doesNotMatch(JSON.stringify(s.session), /private-/);
-  assert.deepEqual(Object.keys(s.storage), ['platform:github']);
+  assert.deepEqual(Object.keys(s.storage), ['platform:github', 'baf_github_catalogs']);
+  assert.deepEqual(s.storage.baf_github_catalogs['5'], { at: s.now, collections: [{ id: '12', title: '示例' }] });
 });
 
 test('同文档久置超过五分钟仍保留原选择与提交权', async () => {

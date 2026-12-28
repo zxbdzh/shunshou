@@ -40,15 +40,22 @@
     context.ensureEnabled = async () => await permitted() &&
       (await visibleAccount(sender, context.readers))?.id === account.id;
     const ai = BAF.githubAI;
-    if (message.type === 'github:account') return { ok: true, account, ...await ai.state(account) };
+    const accountInfo = async state => ({ ok: true, account, ...state,
+      catalogAt: options ? (await BAF.githubCatalog.get(account.id).catch(() => null))?.at ?? null : null });
+    if (message.type === 'github:account') return accountInfo(await ai.state(account));
     if (message.accountId !== account.id) return noAccount;
     if (options) {
-      if (message.type === 'github:clear') return { ok: true, account, ...await ai.clear(account) };
+      if (message.type === 'github:clearCatalog') {
+        if (!await context.ensureEnabled()) return noAccount;
+        await BAF.githubCatalog.clear(account.id);
+        return accountInfo(await ai.state(account));
+      }
+      if (message.type === 'github:clear') return accountInfo(await ai.clear(account));
       if (message.type !== 'github:consent' || typeof message.consent !== 'boolean' ||
           typeof message.learning !== 'boolean') return stale;
       const state = await ai.state(account);
       if (message.consent && (!state.configured || state.origin !== message.origin)) return stale;
-      return { ok: true, account, ...await ai.configure(account, message) };
+      return accountInfo(await ai.configure(account, message));
     }
     if (message.type === 'github:history') {
       const records = await BAF.githubOperations.list(account.id);
@@ -149,6 +156,10 @@
     // 在第一个异步写入点前消费请求。操作结果丢失也不能重放。
     job.used = true;
     if (!await persist(sender.tab.id, job) || !await canUse()) return stale;
+    if (action.type === 'create') {
+      const token = BAF.githubCatalog.generation;
+      context.rememberCatalog = fresh => BAF.githubCatalog.remember(fresh, token).catch(() => {});
+    }
     const response = await BAF.githubOperations.run(context, snapshot, action);
     const record = response.record;
     job.operationId = record?.id;
@@ -159,5 +170,5 @@
     }
     return response;
   }
-  BAF.githubMessages = { receive };
+  BAF.githubMessages = { receive, identify };
 })();

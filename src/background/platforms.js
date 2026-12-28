@@ -34,11 +34,12 @@
       jobs.delete(tabId);
     }
     if (id !== 'github') return;
-    await sessionTask(async () => {
+    // 即使本机目录清理失败，也必须尝试销毁会话中的提交凭据。
+    await Promise.all([BAF.githubCatalog.clear(), sessionTask(async () => {
       const saved = await chrome.storage.session.get(null);
       const keys = Object.keys(saved).filter(key => key.startsWith(sessionPrefix) && saved[key]?.platform === id);
       if (keys.length) await chrome.storage.session.remove(keys);
-    });
+    })]);
   }
   function persist(tabId, job) {
     if (job.platform !== 'github' || !/^[1-9]\d*$/.test(job.snapshot?.account?.id)) return Promise.resolve(false);
@@ -96,6 +97,21 @@
   const selected = async id => (await chrome.storage.local.get(key(id)))[key(id)] === true;
   const enabled = async adapter => await selected(adapter.id) && await allowed(adapter);
   const failure = { ok: false, error: '未能核实账号、公开仓库或完整列表，请检查登录和站点权限后重试。' };
+
+  const readErrors = {
+    page_not_ready: '后台仓库页未能加载完成，请检查网络后重试。',
+    page_changed: '仓库页面发生变化，请重新读取。',
+    identity_unknown: '无法核实仓库编号，请刷新仓库页。',
+    menu_not_ready: 'GitHub 的列表菜单没有打开。',
+    menu_unknown: 'GitHub 列表菜单还在加载或内容异常，请重新读取。',
+    list_unknown: 'GitHub 列表未读全，请重新读取。',
+    star_state_unknown: '无法确认 Star 状态，请刷新仓库页后重试。',
+    not_public: '未确认仓库为公开，已停止读取。',
+    repo_mismatch: '仓库地址已变化，请打开当前仓库首页。',
+    account_mismatch: 'GitHub 登录账号已变化，请刷新页面。',
+    not_hidden: '后台仓库页已被接管，请重新读取。',
+    action_unknown: '未找到唯一的仓库操作区，请重新读取。'
+  };
 
   async function configure(adapter, enable) {
     const id = adapter.id;
@@ -170,11 +186,31 @@
     const job = { platform: id, documentId: sender.documentId, requestId: message.requestId, controller, url: sender.url };
     jobs.set(source, job);
     const active = () => !controller.signal.aborted && jobs.get(source) === job;
+    const catalog = BAF.githubCatalog;
+    const token = catalog.generation;
+    let owner;
+    const sameSource = async () => {
+      if (!owner || !active() || token !== catalog.generation || !await enabled(adapter)) return false;
+      const who = await BAF.githubMessages.identify(source, sender.documentId).catch(() => null);
+      return active() && token === catalog.generation && who?.url === sender.url &&
+        who.id === owner && who.name === message.login;
+    };
+    // 通过原文档单独发送预览。未通过 readSnapshot 前绝不创建可提交的 job.snapshot。
+    const onSource = async accountId => {
+      if (id !== 'github' || !/^[1-9]\d*$/.test(accountId)) return;
+      owner = accountId;
+      const cached = await catalog.get(owner).catch(() => null);
+      if (!cached?.collections.length || !await sameSource()) return;
+      await chrome.tabs.sendMessage(source, { type: 'github:catalog', requestId: job.requestId,
+        accountId: owner, repo: message.repo, ...cached }, { documentId: sender.documentId }).catch(() => {});
+    };
     try {
       await cleared;
-      if (!await enabled(adapter) || !active()) return failure;
+      if (!active()) return failure;
+      if (!await enabled(adapter)) return id === 'github'
+        ? { ok: false, error: 'GitHub 已关闭或站点权限已撤回。' } : failure;
       const snapshot = await BAF.platforms.readSnapshot(id, {
-        sender, message, active, readers, signal: controller.signal
+        sender, message, active, readers, signal: controller.signal, onSource
       });
       if (!snapshot || !await enabled(adapter) || !active()) return failure;
       job.snapshot = snapshot;
@@ -182,10 +218,22 @@
       if (id !== 'github') return { ok: true, snapshot };
       // 页面只需展示字段，仓库简介、README 和学习数据留在后台。
       const readOnly = !/^[1-9]\d*$/.test(snapshot.account.id);
+      if (!readOnly) await catalog.remember(snapshot, token).catch(() => {});
       const state = !readOnly && await BAF.githubAI.state(snapshot.account).catch(() => null);
       if (!active()) return failure;
       return { ok: true, snapshot: { ...snapshot, details: { starred: snapshot.details.starred },
         readOnly, canRecommend: !!(state?.configured && state.consent) } };
+    } catch (error) {
+      if (job.snapshot) {
+        if (active()) await forget(source, id === 'github').catch(() => {});
+        return { ok: false, error: '无法保存本次面板状态，请重新读取。' };
+      }
+      if (id !== 'github' || !active()) return failure;
+      if (!await enabled(adapter)) return { ok: false, error: 'GitHub 已关闭或站点权限已撤回。' };
+      const code = error?.code;
+      const retain = !['account_mismatch', 'not_public', 'repo_mismatch', 'page_changed'].includes(code) && await sameSource();
+      const reason = Object.hasOwn(readErrors, code) ? readErrors[code] : '后台仓库页读取中断，请重新读取。';
+      return { ok: false, error: reason, previewAccountId: retain ? owner : null };
     } finally {
       if (jobs.get(source) === job && !job.snapshot) await forget(source, id === 'github').catch(() => {});
     }

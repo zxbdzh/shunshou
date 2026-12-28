@@ -298,6 +298,8 @@
     } catch {
       return { ok: false, error: PENDING, code: 'pending', record: display(attempt) };
     }
+    // 只有新建已核实成功才用回读目录更新预览，不能把用户输入提前当成新列表。
+    if (action.type === 'create' && next.status === 'saved') await context.rememberCatalog?.(after);
     if (next.status === 'saved' || next.status === 'partial' || next.status === 'removed') {
       return { ok: true, record: display(next) };
     }
