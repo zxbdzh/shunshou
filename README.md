@@ -1,4 +1,4 @@
-# 顺手收了 · B 站 AI 收藏助手
+# 顺手收了 · B 站与 GitHub AI 收藏助手
 
 [![GitHub release](https://img.shields.io/github/v/release/zxbdzh/shunshou?color=fb7299)](https://github.com/zxbdzh/shunshou/releases/latest) [![MITNC-1.0](https://img.shields.io/badge/license-MITNC--1.0-fb7299)](LICENSE) [![GitHub stars](https://img.shields.io/github/stars/zxbdzh/shunshou?color=fb7299)](https://github.com/zxbdzh/shunshou/stargazers)
 
@@ -43,6 +43,14 @@
 
 </details>
 
+## GitHub 收藏（开发版）
+
+1. 在设置 → 支持的平台里启用 GitHub，允许访问 github.com。用同一浏览器窗口登录 GitHub，不需要个人令牌。
+2. 在公开仓库的 Star 旁点「AI 收藏」，也可从仓库搜索、首页推荐、Explore 和 Trending 的仓库卡片打开。顺手会临时打开后台标签页核对账号和列表，请不要切换到该标签。
+3. 手选已有列表，或填写新名称。新列表默认公开，可改私密；私密列表不会隐藏公开仓库的 Star。请看清按钮上的动作后再提交。使用 AI 推荐前，先在设置中同意[发送范围](PRIVACY.md)。
+4. 已有分类只追加。结果不明时到 GitHub 操作历史核对，不要重复提交。移出只影响本次新增的位置，保留 Star 和列表。
+
+此处描述工作区开发版，不代表已发布扩展的功能。未对真实收藏完成回归前，请先用模拟数据验收。
 ## 日常收藏
 
 在视频下方点原来的星星，仍然使用 B 站自带的收藏。点旁边的 **「AI 收藏」** 才会请 AI 帮忙选。
@@ -97,7 +105,9 @@
 
 ## 隐私与权限
 
-示例完全在本机运行。真实推荐会把视频资料、收藏夹名称和视频数量、你改选过的例子发给你配置的 AI 服务。视频页默认参考最多 5 条评论，拿不准时还会尝试用 AI 服务自带的搜索。在「进阶设置」里可以分别关闭这两项。「不搜索网页」只关闭额外搜索，推荐仍会调用 AI 服务。
+示例完全在本机运行。B 站真实推荐会把视频资料、收藏夹名称和视频数量、改选示例发给所选 AI 服务。视频页默认参考最多 5 条评论，拿不准时会尝试 AI 服务自带的搜索。在「进阶设置」里可以分别关闭这两项。
+
+GitHub 需要单独同意 AI 推荐。授权后会发送公开仓库资料、README 简介和所有列表名，包含私密及以后新增的列表。仅手动分类时不发送这些资料。
 
 密钥保存在本机，调用时会发给对应服务。B 站登录信息和 Cookie 不会发给 AI 或搜索服务。详见[隐私说明](PRIVACY.md)和[权限清单](docs/permissions.md)。
 
