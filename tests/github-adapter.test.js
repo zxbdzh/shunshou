@@ -1,0 +1,409 @@
+// GitHub 适配器离线模拟：标签、脚本注入和页面回读均为本地桩，不访问网络或真实账号。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const source = readFileSync(new URL('../src/platforms/github/adapter.js', import.meta.url), 'utf8');
+const REPO = 'octocat/hello-world';
+const LOGIN = 'octocat';
+
+function snapshot({ id = '5', login = LOGIN, repo = REPO, starred = false,
+  collections = [{ id: '11', title: '下载工具' }], membershipIds = [] } = {}) {
+  return {
+    platform: 'github',
+    account: { id, name: login },
+    item: { id: '1296269', title: repo, kind: 'repository' },
+    collections,
+    membershipIds,
+    complete: true,
+    details: { starred, about: '', topics: [], language: '', readme: '' }
+  };
+}
+
+function harness(options = {}) {
+  let pollScheduled;
+  const pollWaiting = new Promise(resolve => { pollScheduled = resolve; });
+  const state = {
+    source: {
+      id: 'fake',
+      url: options.sourceUrl ?? `https://github.com/${REPO}`,
+      tab: { id: 1, windowId: 2 },
+      frameId: 0,
+      documentId: 'source'
+    },
+    account: options.account ?? '5',
+    active: true,
+    allowWrite: options.allowWrite !== false,
+    tab: null,
+    reloaded: false,
+    documentId: null,
+    documentSeq: 0,
+    opened: [],
+    removed: [],
+    reads: [...(options.reads || [snapshot()])],
+    injections: [],
+    readDocuments: [],
+    writeDocuments: [],
+    writes: [],
+    writesLive: [],
+    reloads: 0,
+    sourceCalls: 0,
+    took: false,
+    closed: false
+  };
+  const event = () => {
+    const listeners = new Set();
+    return {
+      addListener: listener => listeners.add(listener),
+      removeListener: listener => listeners.delete(listener),
+      fire: (...args) => [...listeners].forEach(listener => listener(...args))
+    };
+  };
+  const tabs = {
+    onActivated: event(),
+    onRemoved: event(),
+    onUpdated: event(),
+    async create(createOptions) {
+      state.opened.push(createOptions);
+      state.tab = { id: 10, windowId: createOptions.windowId,
+        url: options.pending ? 'about:blank' : createOptions.url,
+        pendingUrl: options.pending ? createOptions.url : undefined,
+        status: options.pending || options.loading ? 'loading' : 'complete', active: false };
+      return state.tab;
+    },
+    async get() {
+      if (state.closed) throw new Error('标签已关闭');
+      return state.tab;
+    },
+    async reload() {
+      state.reloads++;
+      if (state.closed) throw new Error('标签已关闭');
+      state.reloaded = !options.delayedReload;
+      if (options.delayedReload) state.tab.status = 'loading';
+    },
+    async remove(id) {
+      state.removed.push(id);
+      state.closed = true;
+    }
+  };
+  const scripting = {
+    async executeScript({ target, files, func, args, injectImmediately }) {
+      if (files) {
+        if (state.closed) throw new Error('标签已关闭');
+        if (!state.documentId || state.reloaded) {
+          state.reloaded = false;
+          state.documentId = 'doc-' + (++state.documentSeq);
+        }
+        state.injections.push({ documentId: state.documentId, status: state.tab.status, injectImmediately });
+        return [{ documentId: state.documentId }];
+      }
+      if (target.tabId === 1) {
+        state.sourceCalls++;
+        return [{ result: options.sourceOK === false ? null : state.account }];
+      }
+      if (state.took) return [{ result: false }];
+      if (!args) return [{ result: true }];
+      assert.equal(state.tab.status, 'complete');
+      if (func?.name === 'writeInPage') {
+        state.writesLive.push(args[0]);
+        state.writeDocuments.push(target.documentIds[0]);
+        if (options.onWrite) options.onWrite(state, tabs);
+        if (options.writeFails) throw new Error('原生写入失败');
+        return [{ result: { submitted: true } }];
+      }
+      state.readDocuments.push(target.documentIds[0]);
+      const next = state.reads.shift();
+      if (!next) throw new Error('测试没有准备下一次页面回读');
+      return [{ result: options.onRead ? options.onRead(next, state) : next }];
+    }
+  };
+  const chrome = { tabs, scripting };
+  const registered = [];
+  const context = vm.createContext({
+    chrome,
+    BAF: { platforms: { register: adapter => registered.push(adapter) } },
+    URL,
+    AbortController,
+    setTimeout(callback, ms) {
+      if (ms === 200 && options.holdPoll) {
+        pollScheduled();
+        return 'held-tab-poll';
+      }
+      return setTimeout(callback, ms);
+    },
+    clearTimeout,
+    console
+  });
+  context.globalThis = context;
+  vm.runInContext(source, context);
+
+  const readers = new Set();
+  const abort = new AbortController();
+  state.adapter = registered[0];
+  state.readers = readers;
+  state.signal = abort.signal;
+  state.abort = () => abort.abort();
+  state.activateTab = () => tabs.onActivated.fire({ tabId: 10 });
+  state.pollWaiting = pollWaiting;
+  state.commitTab = () => {
+    state.tab.url = state.tab.pendingUrl;
+    delete state.tab.pendingUrl;
+    tabs.onUpdated.fire(10, { url: state.tab.url });
+  };
+  state.finishLoad = () => {
+    state.tab.status = 'complete';
+    tabs.onUpdated.fire(10, { status: 'complete' });
+  };
+  state.commitReload = () => {
+    state.reloaded = true;
+    state.finishLoad();
+  };
+  state.context = () => ({
+    sender: state.source,
+    message: { repo: REPO, login: LOGIN },
+    readers,
+    active: () => state.active,
+    signal: abort.signal,
+    ensureEnabled: async () => state.allowWrite
+  });
+  return state;
+}
+
+async function mutate(instance, before, action, beforeWrite) {
+  return instance.adapter.mutate(instance.context(), before, action, beforeWrite);
+}
+
+test('GitHub 来源读取使用独立隐藏标签并核对来源账号', async () => {
+  const h = harness();
+  assert.deepEqual([...h.adapter.entryScripts], ['src/ui/motion.js', 'src/ui/snapshot-panel.js',
+    'src/platforms/github/panel.js', 'src/platforms/github/entry.js']);
+  assert.equal(h.adapter.capabilities.readOnly, undefined);
+  assert.equal(h.adapter.capabilities.remove, true);
+  const result = await h.adapter.readSnapshot(h.context());
+  assert.deepEqual(JSON.parse(JSON.stringify(result.collections)), [{ id: '11', title: '下载工具' }]);
+  assert.deepEqual(JSON.parse(JSON.stringify(h.opened)), [
+    { url: `https://github.com/${REPO}`, active: false, windowId: 2 }
+  ]);
+  assert.equal(h.sourceCalls, 2);
+  assert.deepEqual(h.removed, [10]);
+  assert.equal(h.readers.size, 0);
+});
+
+test('仅地址提交时不注入，加载完成事件立即唤醒读取', async () => {
+  const h = harness({ pending: true, holdPoll: true });
+  const reading = h.adapter.readSnapshot(h.context());
+  await h.pollWaiting;
+  assert.equal(h.injections.length, 0);
+  h.commitTab();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(h.injections.length, 0);
+  h.finishLoad();
+  assert.equal((await reading).complete, true);
+  assert.deepEqual(h.injections, [{ documentId: 'doc-1', status: 'complete', injectImmediately: true }]);
+});
+
+test('扩展页来源不注入原页，使用消息里的仓库和登录名读取', async () => {
+  const h = harness({ sourceUrl: 'chrome-extension://fake/src/pages/history.html' });
+  h.source.tab = { id: 5, windowId: 3 };
+  const result = await h.adapter.readSnapshot(h.context());
+  assert.equal(result.item.title, REPO);
+  assert.equal(h.sourceCalls, 0);
+  assert.equal(h.opened[0].windowId, 3);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('加入列表：核对同账号、仓库、Star 和全部归属后持久化，再写入并回读新文档', async () => {
+  const h = harness({ reads: [snapshot(), snapshot({ membershipIds: ['11'] })] });
+  const order = [];
+  const before = snapshot();
+  const result = await mutate(h, before, { type: 'add', id: '11' }, async () => {
+    order.push('persist');
+  });
+  assert.deepEqual(JSON.parse(JSON.stringify(result.membershipIds)), ['11']);
+  assert.deepEqual(order, ['persist']);
+  assert.equal(h.writesLive.length, 1);
+  const request = h.writesLive[0];
+  assert.deepEqual(JSON.parse(JSON.stringify(request.action)), { type: 'add', id: '11' });
+  assert.deepEqual(JSON.parse(JSON.stringify(request.expected.membershipIds)), []);
+  assert.deepEqual(JSON.parse(JSON.stringify(request.expected.collections)), [{ id: '11', title: '下载工具' }]);
+  assert.equal(request.expected.itemId, '1296269');
+  assert.equal(request.expected.starred, false);
+  assert.equal(h.reloads, 1);
+  assert.deepEqual(h.readDocuments, ['doc-1', 'doc-2']);
+  assert.deepEqual(h.writeDocuments, ['doc-1']);
+  assert.ok(h.injections.every(input => input.status === 'complete'));
+  assert.equal(h.reads.length, 0);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('快照不一致时按 stale 拒绝，不保存也不写入', async () => {
+  const h = harness({ reads: [snapshot({ membershipIds: ['22'] })] });
+  let persisted = false;
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => { persisted = true; }),
+    error => error.code === 'stale'
+  );
+  assert.equal(persisted, false);
+  assert.equal(h.writesLive.length, 0);
+  assert.equal(h.reloads, 0);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('来源账号与读取时不一致时拒绝写入', async () => {
+  const h = harness({ account: '9' });
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => {}),
+    error => error.code === 'stale'
+  );
+  assert.equal(h.opened.length, 0);
+  assert.equal(h.writesLive.length, 0);
+});
+
+
+test('旧快照仓库路径不符或仓库编号无效时不开临时页', async () => {
+  const h = harness();
+  const missingId = snapshot();
+  missingId.item.id = 'unknown';
+  for (const before of [snapshot({ repo: 'octocat/other' }), missingId]) {
+    await assert.rejects(mutate(h, before, { type: 'add', id: '11' }, async () => {}),
+      error => error.code === 'bad_input');
+  }
+  assert.equal(h.opened.length, 0);
+});
+test('beforeWrite 失败时不执行原生写入', async () => {
+  const h = harness();
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => { throw new Error('记录保存失败'); }),
+    /记录保存失败/
+  );
+  assert.equal(h.writesLive.length, 0);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('落盘后来源失效时报告未提交，不点击原生写入', async () => {
+  const h = harness();
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => { h.active = false; }),
+    error => error.code === 'not_submitted'
+  );
+  assert.equal(h.writesLive.length, 0);
+  assert.equal(h.reloads, 0);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('落盘后后台启用权限失效时报告未提交', async () => {
+  const h = harness();
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => { h.allowWrite = false; }),
+    error => error.code === 'not_submitted'
+  );
+  assert.equal(h.writesLive.length, 0);
+  assert.equal(h.reloads, 0);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('落盘后临时页被接管时报告未提交且不关页', async () => {
+  const h = harness();
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => {
+      h.activateTab();
+    }),
+    error => error.code === 'not_submitted'
+  );
+  assert.equal(h.writesLive.length, 0);
+  assert.equal(h.reloads, 0);
+  assert.deepEqual(h.removed, []);
+});
+
+test('原生提交后来源关闭仍独立回读', async () => {
+  const h = harness({ reads: [snapshot(), snapshot({ membershipIds: ['11'] })],
+    onWrite: state => { state.active = false; state.allowWrite = false; } });
+  const result = await mutate(h, snapshot(), { type: 'add', id: '11' }, async () => {});
+  assert.deepEqual(JSON.parse(JSON.stringify(result.membershipIds)), ['11']);
+  assert.equal(h.writesLive.length, 1);
+  assert.equal(h.reloads, 1);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('回读前临时页被接管时不关页并抛出不确定结果', async () => {
+  const h = harness({ onWrite: (state, tabs) => {
+    state.took = true;
+    tabs.onActivated.fire({ tabId: 10 });
+  } });
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => {}),
+    error => error.code === 'uncertain'
+  );
+  assert.equal(h.writesLive.length, 1);
+  assert.equal(h.reloads, 0);
+  assert.deepEqual(h.removed, []);
+  assert.equal(h.readers.size, 0);
+});
+
+test('回读出现其他账号时按不确定处理，不返回被替换的快照', async () => {
+  const h = harness({ reads: [snapshot(), snapshot({ id: '9', membershipIds: ['11'] })] });
+  await assert.rejects(
+    mutate(h, snapshot(), { type: 'add', id: '11' }, async () => {}),
+    error => error.code === 'uncertain'
+  );
+  assert.equal(h.reloads, 1);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('常规移出仍接受旧快照，比较 fresh 后才提交', async () => {
+  const before = snapshot({ starred: true, membershipIds: ['11'] });
+  const h = harness({ reads: [before, snapshot({ starred: true })] });
+  const result = await mutate(h, before, { type: 'remove', id: '11' }, async () => {});
+  assert.deepEqual([...result.membershipIds], []);
+  assert.equal(h.opened.length, 1);
+  assert.deepEqual(h.writeDocuments, ['doc-1']);
+});
+test('历史移出只开一个标签，校验与写入共用原文档，回读跳过旧文档', async () => {
+  const h = harness({ sourceUrl: 'chrome-extension://fake/src/pages/history.html', delayedReload: true, holdPoll: true,
+    reads: [snapshot({ starred: true, membershipIds: ['11'] }), snapshot({ starred: true })] });
+  h.source.tab = { id: 5, windowId: 3 };
+  const order = [];
+  const writing = h.adapter.mutate(h.context(), null, { type: 'remove', id: '11' }, async () => {
+    assert.equal(h.writesLive.length, 0);
+    order.push('persist');
+  }, fresh => {
+    assert.deepEqual([...fresh.membershipIds], ['11']);
+    order.push('validate');
+  });
+  await h.pollWaiting;
+  assert.deepEqual(h.readDocuments, ['doc-1']);
+  assert.deepEqual(h.injections.map(input => input.documentId), ['doc-1']);
+  h.commitReload();
+  const result = await writing;
+  assert.deepEqual([...result.membershipIds], []);
+  assert.equal(h.sourceCalls, 0);
+  assert.equal(h.opened.length, 1);
+  assert.equal(h.opened[0].windowId, 3);
+  assert.deepEqual(order, ['validate', 'persist']);
+  assert.deepEqual(h.writeDocuments, ['doc-1']);
+  assert.deepEqual(h.readDocuments, ['doc-1', 'doc-2']);
+  assert.equal(h.reloads, 1);
+  assert.deepEqual(h.removed, [10]);
+});
+
+test('历史凭据校验拒绝时不开第二个标签，不落盘也不提交', async () => {
+  const h = harness({ reads: [snapshot({ starred: true, membershipIds: ['11'] })] });
+  await assert.rejects(h.adapter.mutate(h.context(), null, { type: 'remove', id: '11' }, async () => {
+    assert.fail('凭据不符时不得落盘');
+  }, () => { throw new Error('凭据不符'); }), /凭据不符/);
+  assert.equal(h.opened.length, 1);
+  assert.equal(h.writesLive.length, 0);
+  assert.equal(h.reloads, 0);
+});
+
+test('缺少后台启用检查时拒绝写入', async () => {
+  const h = harness();
+  await assert.rejects(
+    h.adapter.mutate({ ...h.context(), ensureEnabled: undefined }, snapshot(),
+      { type: 'add', id: '11' }, async () => {}),
+    error => error.code === 'bad_input'
+  );
+  assert.equal(h.opened.length, 0);
+  assert.equal(h.writesLive.length, 0);
+});

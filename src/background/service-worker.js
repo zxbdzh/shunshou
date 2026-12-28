@@ -1,6 +1,8 @@
 // 后台 service worker：统一转发模型请求。
 // 内容脚本受页面 CORS 限制，不能直接请求任意模型接口，所以由后台代发。
-importScripts('../lib/ai-protocols.js', '../lib/websearch.js');
+importScripts('../lib/storage.js', '../lib/ai-protocols.js', '../lib/websearch.js',
+  '../core/platforms.js', '../platforms/github/adapter.js', 'github-ai.js',
+  'github-operations.js', 'github.js', 'platforms.js');
 
 chrome.runtime.onInstalled.addListener(({ reason }) => {
   // 扩展和浏览器更新也会触发这个事件，只有首次安装才展示示例。
@@ -9,6 +11,9 @@ chrome.runtime.onInstalled.addListener(({ reason }) => {
 
 chrome.runtime.onMessage.addListener((message, _sender, sendResponse) => {
   if (!message) return false;
+  // 只有原有 B 站内容脚本和扩展自己的页面可调用旧协议。
+  if (_sender.url && !_sender.url.startsWith(chrome.runtime.getURL('/')) &&
+      !_sender.url.startsWith('https://www.bilibili.com/')) return false;
 
   if (message.type === 'baf:ping') {
     sendResponse({ ok: true, version: chrome.runtime.getManifest().version });

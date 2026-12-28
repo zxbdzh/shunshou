@@ -1,0 +1,555 @@
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import vm from 'node:vm';
+import { readFileSync } from 'node:fs';
+
+function extension(shared = {}) {
+  const source = { id: 'fake', url: 'https://github.com/search?type=repositories', tab: { id: 1, windowId: 2 }, frameId: 0, documentId: 'source' };
+  const settings = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html#sec-platforms' };
+  const state = { storage: shared.storage || {}, session: shared.session || {}, granted: true,
+    opened: [], closed: [], calls: [], sourceOK: true, now: shared.now || 0 };
+  const event = () => {
+    const listeners = new Set();
+    return { addListener: f => listeners.add(f), removeListener: f => listeners.delete(f),
+      fire: (...args) => [...listeners].map(f => f(...args)) };
+  };
+  const runtime = { id: 'fake', getURL: path => 'chrome-extension://fake/' + path, onMessage: event(),
+    getManifest: () => ({ version: 'test' }), onInstalled: event(), onStartup: event() };
+  const tabs = {
+    onActivated: event(), onRemoved: event(),
+    async create(options) {
+      state.opened.push(options);
+      state.tab = { ...options, status: 'complete', id: 3 };
+      return state.tab;
+    },
+    onUpdated: event(),
+    async query() { return [source.tab]; },
+    async sendMessage(id, message) { state.calls.push(message.type); },
+    async get() { return state.tab; },
+    async reload() {
+      state.version = (state.version || 0) + 1;
+      state.member = state.requested;
+    },
+    async remove(id) { state.closed.push(id); }
+  };
+  const scripting = {
+    async registerContentScripts([s]) { state.script = s; },
+    async unregisterContentScripts() { state.script = null; },
+    async getRegisteredContentScripts() { return []; },
+    async executeScript({ target, files, args, func }) {
+      const documentId = 'reader-' + (state.version || 0);
+      if (files) return [{ documentId }];
+      if (target.tabId === 1) {
+        if (!args) return [{ result: state.sourceOK ? { id: state.actor || '5', name: state.login || 'demo', url: source.url } : null }];
+        if (target.documentIds) assert.equal(target.documentIds[0], 'source');
+        return [{ result: state.sourceOK ? state.actor || '5' : null }];
+      }
+      assert.equal(target.documentIds[0], documentId);
+      if (!args) return [{ result: true }];
+      if (func.name === 'writeInPage') {
+        const records = state.storage['baf_github_operation:5'];
+        assert.equal(records.at(-1).status, 'pending');
+        state.calls.push(args[0].action.type);
+        state.requested = args[0].action.type === 'add';
+        return [{ result: { submitted: true } }];
+      }
+      await state.duringRead?.(tabs);
+      return [{ result: { platform: 'github', complete: true, account: { id: state.actor || '5', name: 'demo' },
+        item: { id: '2', title: args[0].repo, kind: 'repository' }, details: { starred: true },
+        collections: [{ id: '12', title: '示例' }], membershipIds: state.member ? ['12'] : [],
+        ...state.snapshotPatch } }];
+    }
+  };
+  const permissions = { onRemoved: event(), contains: async () => state.granted };
+  const chrome = { runtime, tabs, permissions, scripting, storage: { local: {
+    async get(key, cb) { cb?.(state.storage); return state.storage; },
+    async set(values, cb) { Object.assign(state.storage, values); cb?.(); }
+  }, session: {
+    async setAccessLevel(options) { state.accessLevel = options.accessLevel; },
+    async get(key) {
+      const saved = structuredClone(key === null ? state.session : { [key]: state.session[key] });
+      await state.beforeSessionGet?.(key);
+      return saved;
+    },
+    async set(values) {
+      await state.beforeSessionSet?.(values);
+      Object.assign(state.session, structuredClone(values));
+    },
+    async remove(keys) { for (const key of [].concat(keys)) delete state.session[key]; }
+  } } };
+  if (shared.noSession) delete chrome.storage.session;
+  if (shared.noAccessLevel) delete chrome.storage.session.setAccessLevel;
+  if (shared.accessError) chrome.storage.session.setAccessLevel = async () => { throw new Error('access unavailable'); };
+  class Clock extends Date { static now() { return state.now; } }
+  const ctx = vm.createContext({ chrome, URL, AbortController, setTimeout, clearTimeout, Date: Clock });
+  ctx.importScripts = (...files) => {
+    for (const file of files) {
+      if (file.startsWith('../lib/') && !file.endsWith('/storage.js')) continue;
+      vm.runInContext(readFileSync(new URL('../src/background/' + file, import.meta.url), 'utf8'), ctx);
+    }
+  };
+  ctx.importScripts('service-worker.js');
+  state.send = (message, from = source) => new Promise(resolve => {
+    if (!runtime.onMessage.fire(message, from, resolve).includes(true)) resolve(null);
+  });
+  state.configure = (enabled, from = settings) => state.send({ type: 'platform:configure', platform: 'github', enabled }, from);
+  state.prepare = (repo = 'demo/project', from) => state.send({ type: 'platform:prepare', repo, login: 'demo', requestId: 'req' }, from);
+  state.restart = () => extension({ storage: state.storage, session: state.session, now: state.now });
+  return Object.assign(state, { source, permissions, tabs, chrome, ctx });
+}
+
+test('站点授权不等于启用，只允许扩展设置页启用，撤权停用', async () => {
+  const s = extension();
+  assert.equal((await s.configure(true, s.source)).ok, false);
+  assert.equal((await s.prepare()).ok, false);
+  assert.equal((await s.configure(true)).ok, true);
+  assert.deepEqual([...s.script.matches], ['https://github.com/*']);
+  s.granted = false;
+  s.permissions.onRemoved.fire();
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.script, null);
+  assert.equal(s.storage['platform:github'], false);
+  assert.deepEqual(s.calls, ['platform:disable']);
+  assert.equal((await s.prepare()).ok, false);
+  assert.equal(s.opened.length, 0);
+});
+
+test('只读请求按来源分派，核对文档并回收后台标签，不接受网页提供的权限、写入或 AI 请求', async () => {
+  const s = extension();
+  await s.configure(true);
+  for (const repo of ['a/..', 'a/b/c', 'settings/profile', 'https://other.example/a']) {
+    assert.equal((await s.prepare(repo)).ok, false);
+  }
+  for (const patch of [{ frameId: 2 }, { url: 'https://github.com.example.com/search' },
+    { url: 'https://github.com/search?type=code' }, { url: 'https://github.com/search' }, { url: 'https://github.com/a/b' }]) {
+    assert.equal((await s.prepare('demo/project', { ...s.source, ...patch })).ok, false);
+  }
+  for (const type of ['baf:classify', 'baf:search']) assert.equal(await s.send({ type }), null);
+  assert.equal((await s.send({ type: 'github:save' })).ok, false);
+  assert.equal(s.opened.length, 0);
+  const result = await s.prepare();
+  assert.equal(result.snapshot.details.starred, true);
+  assert.deepEqual(result.snapshot.membershipIds, []);
+  assert.equal(s.opened[0].active, false);
+  assert.deepEqual(s.closed, [3]);
+});
+
+test('接管后即便又隐藏也不关页，来源换号或取消后不返回旧快照', async () => {
+  for (const reason of ['activate', 'switch', 'cancel']) {
+    const s = extension();
+    await s.configure(true);
+    s.duringRead = async tabs => {
+      if (reason === 'activate') tabs.onActivated.fire({ tabId: 3 });
+      if (reason === 'switch') s.sourceOK = false;
+      if (reason === 'cancel') await s.send({ type: 'platform:cancel', requestId: 'req' });
+    };
+    assert.equal((await s.prepare()).ok, false);
+    assert.deepEqual(s.closed, reason === 'activate' ? [] : [3]);
+  }
+});
+
+test('推荐、提交与移出绑定当前文档，重复提交只受理一次', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  const calls = [];
+  s.ctx.BAF.githubAI = {
+    async recommend(snapshot, guard) {
+      assert.equal(await guard(), true);
+      return { ok: true, suggestions: [{ id: '12' }], newTitle: { title: '分类' } };
+    },
+    async learn() { calls.push('learn'); }
+  };
+  s.ctx.BAF.githubOperations = {
+    async run(context, snapshot, action) {
+      assert.equal(snapshot.item.title, 'demo/project');
+      calls.push(action.type);
+      return { ok: true, record: { id: 'op', status: 'saved', collectionId: action.id } };
+    },
+    async handle(context, account, id, verb) { calls.push(verb); return { ok: true }; }
+  };
+  const ask = { type: 'github:recommend', requestId: 'req' };
+  assert.equal((await s.send(ask, { ...s.source, documentId: 'forged' })).ok, false);
+  assert.equal((await s.send(ask)).newTitle, '分类');
+  const save = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  assert.equal((await s.send({ ...save, create: {} })).ok, false);
+  const results = await Promise.all([s.send(save), s.send(save)]);
+  assert.equal(results.filter(r => r.ok).length, 1);
+  assert.equal((await s.send({ type: 'github:remove', operationId: 'other' })).ok, false);
+  assert.equal((await s.send({ type: 'github:remove', operationId: 'op' })).ok, true);
+  assert.deepEqual(calls, ['add', 'learn', 'remove']);
+  await s.send({ type: 'platform:cancel', requestId: 'req' });
+  assert.equal((await s.send(save)).ok, false);
+});
+
+test('只有同账号设置页能同意当前 AI 来源，历史页不接受跨账号请求', async () => {
+  const s = extension();
+  await s.configure(true);
+  const settings = { ...s.source, url: 'chrome-extension://fake/src/pages/options.html#sec-platforms' };
+  const manage = { ...s.source, url: 'chrome-extension://fake/src/pages/manage.html#github-history' };
+  s.ctx.BAF.githubAI = { state: async () => ({ origin: 'https://service.test', configured: true }),
+    configure: async () => ({ consent: true }) };
+  const consent = { type: 'github:consent', accountId: '5', origin: 'https://service.test', consent: true, learning: false };
+  assert.equal((await s.send(consent, settings)).consent, true);
+  const noTab = { id: 'fake', url: settings.url };
+  assert.equal((await s.send({ type: 'github:account' }, noTab)).account.id, '5');
+  assert.equal((await s.send({ type: 'github:history', accountId: '5' }, { ...noTab, url: manage.url })).ok, true);
+  assert.equal((await s.send(consent, { ...noTab, frameId: 1 })).ok, false);
+  assert.equal((await s.send(consent)).ok, false);
+  assert.equal((await s.send({ ...consent, origin: 'https://other.test' }, settings)).ok, false);
+  assert.equal((await s.send({ type: 'github:history', accountId: '6' }, manage)).ok, false);
+  s.sourceOK = false;
+  assert.equal((await s.send(consent, settings)).ok, false);
+});
+test('只有登录名、没有稳定账号编号时仅展示，不写 GitHub 也不外发资料', async () => {
+  const s = extension();
+  await s.configure(true);
+  s.actor = 'github:demo';
+  const result = await s.prepare();
+  assert.equal(result.snapshot.readOnly, true);
+  assert.equal(result.snapshot.canRecommend, false);
+  for (const type of ['github:recommend', 'github:save']) {
+    const r = await s.send({ type, requestId: 'req', collectionId: '12' });
+    assert.equal(r.code, 'identity_unknown');
+  }
+  assert.equal(s.opened.length, 1);
+  assert.deepEqual(Object.keys(s.storage), ['platform:github']);
+  assert.deepEqual(s.session, {});
+});
+test('端到端模拟授权、推荐、写前落盘、新文档核对、历史移出和防重', async () => {
+  const s = extension();
+  const options = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html' };
+  const history = { id: 'fake', url: 'chrome-extension://fake/src/pages/manage.html#github-history' };
+  s.storage.baf_settings = { baseUrl: 'https://ai.example.org/v1', apiKey: 'sample', model: 'sample' };
+  s.ctx.BAF.ai = { async callModel(config, prompt) {
+    s.calls.push('recommend');
+    assert.match(prompt.user, /示例/);
+    return { text: JSON.stringify({ summary: '测试', suggestions: [{ index: 1, reason: '同类' }] }) };
+  } };
+  await s.configure(true);
+  assert.equal((await s.prepare()).snapshot.canRecommend, false);
+  const consent = await s.send({ type: 'github:consent', accountId: '5', origin: 'https://ai.example.org',
+    consent: true, learning: true }, options);
+  assert.equal(consent.consent, true);
+  assert.equal((await s.prepare()).snapshot.canRecommend, true);
+  const recommendation = await s.send({ type: 'github:recommend', requestId: 'req' });
+  assert.equal(recommendation.suggestions[0].id, '12');
+  const request = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  const saved = await s.send(request);
+  assert.equal(saved.record.status, 'saved');
+  assert.equal((await s.send(request)).ok, false);
+  const { records } = await s.send({ type: 'github:history', accountId: '5' }, history);
+  assert.equal(records[0].id, saved.record.id);
+  const result = await s.send({ type: 'github:remove', accountId: '5', operationId: records[0].id }, history);
+  assert.equal(result.record.status, 'removed');
+  assert.equal(s.version, 2);
+  assert.equal(s.opened.length, 4);
+  assert.deepEqual(s.calls, ['recommend', 'add', 'remove']);
+  assert.equal(s.opened.length, s.closed.length);
+});
+test('第三方平台只注册来源、入口和读取即可复用后台授权和分派', async () => {
+  const s = extension();
+  s.ctx.BAF.platforms.register({ id: 'other', origins: ['https://other.example'], capabilities: {},
+    entryScripts: ['other.js'], readSnapshot: async () => ({ platform: 'other', complete: true,
+      account: { id: '1', name: 'test' }, item: { kind: 'post', id: '7', title: '文章' },
+      collections: [], membershipIds: [] }) });
+  const options = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html' };
+  await s.send({ type: 'platform:configure', platform: 'other', enabled: true }, options);
+  const result = await s.send({ type: 'platform:prepare', requestId: 'test' }, { ...s.source, url: 'https://other.example/p/7' });
+  assert.equal(result.snapshot.item.kind, 'post');
+  assert.equal(s.opened.length, 0);
+});
+
+
+test('session 仅留可信写入快照和学习索引，排除仓库正文、密钥和模型原文', async () => {
+  const s = extension();
+  await s.configure(true);
+  s.snapshotPatch = {
+    details: { starred: true, readme: 'private-readme', about: 'private-about', apiKey: 'private-key' },
+    collections: [{ id: '12', title: '示例', description: 'private-description' }]
+  };
+  assert.equal((await s.prepare()).ok, true);
+  s.ctx.BAF.githubAI = {
+    async recommend() {
+      return { ok: true, category: '工具', suggestions: [{ id: '12', reason: 'private-reason' }],
+        summary: 'private-summary', newTitle: { title: 'private-title' } };
+    }
+  };
+  assert.equal((await s.send({ type: 'github:recommend', requestId: 'req' })).ok, true);
+  assert.equal(s.accessLevel, 'TRUSTED_CONTEXTS');
+  assert.deepEqual(Object.keys(s.session), ['baf_platform_job:1']);
+  const saved = s.session['baf_platform_job:1'];
+  assert.equal(saved.tabId, 1);
+  assert.equal(saved.documentId, s.source.documentId);
+  assert.equal(saved.url, s.source.url);
+  assert.equal(saved.requestId, 'req');
+  assert.deepEqual(saved.snapshot.details, { starred: true });
+  assert.deepEqual(saved.recommendation, { category: '工具', suggestions: [{ id: '12' }] });
+  assert.doesNotMatch(JSON.stringify(s.session), /private-/);
+  assert.deepEqual(Object.keys(s.storage), ['platform:github']);
+});
+
+test('同文档久置超过五分钟仍保留原选择与提交权', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s.now += 30 * 24 * 60 * 60 * 1000;
+  const saved = await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' });
+  assert.equal(saved.record.status, 'saved');
+  assert.deepEqual(s.calls, ['add']);
+});
+
+test('worker 重建后并发保存仅执行一次，再重建仍能按成功历史定向移出', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s = s.restart();
+  const request = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  const results = await Promise.all(Array.from({ length: 6 }, () => s.send(request)));
+  const successes = results.filter(result => result.ok);
+  assert.equal(successes.length, 1);
+  assert.deepEqual(s.calls, ['add']);
+  const operationId = successes[0].record.id;
+  assert.equal(s.session['baf_platform_job:1'].used, true);
+  assert.equal(s.session['baf_platform_job:1'].operationId, operationId);
+  s = s.restart();
+  s.member = true;
+  assert.equal((await s.send(request)).code, 'stale');
+  assert.equal((await s.send({ type: 'github:remove', operationId: 'other' })).code, 'stale');
+  const removed = await s.send({ type: 'github:remove', operationId });
+  assert.equal(removed.record.status, 'removed');
+  assert.deepEqual(s.calls, ['remove']);
+});
+
+test('消费凭据先落 session，写入结果丢失或后台中断后不能重放 save', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  let started;
+  const running = new Promise(resolve => { started = resolve; });
+  s.ctx.BAF.githubOperations.run = async () => {
+    assert.equal(s.session['baf_platform_job:1'].used, true);
+    started();
+    // 模拟 worker 在返回结果前终止，只保留浏览器 session。
+    return new Promise(() => {});
+  };
+  const request = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  void s.send(request);
+  await running;
+  s = s.restart();
+  s.ctx.BAF.githubOperations.run = () => assert.fail('已消费请求不得再次写入');
+  assert.equal((await s.send(request)).code, 'stale');
+});
+
+test('恢复快照不会重发 AI，原推荐选择仍可提交并用于学习', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  let recommendations = 0;
+  s.ctx.BAF.githubAI.recommend = async () => {
+    recommendations++;
+    return { ok: true, category: '工具', suggestions: [{ id: '12' }] };
+  };
+  assert.equal((await s.send({ type: 'github:recommend', requestId: 'req' })).ok, true);
+  assert.equal((await s.send({ type: 'github:recommend', requestId: 'req' })).ok, true);
+  assert.equal(recommendations, 1);
+  s = s.restart();
+  s.ctx.BAF.githubAI.recommend = () => assert.fail('恢复不得重发 AI');
+  let learned = false;
+  s.ctx.BAF.githubAI.learn = async (snapshot, recommendation, id) => {
+    assert.equal(snapshot.item.title, 'demo/project');
+    assert.equal(recommendation.category, '工具');
+    assert.equal(recommendation.suggestions[0].id, id);
+    learned = true;
+  };
+  assert.equal((await s.send({ type: 'github:recommend', requestId: 'req' })).code, 'stale');
+  assert.equal((await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' })).ok, true);
+  assert.equal(recommendations, 1);
+  assert.equal(learned, true);
+});
+
+test('恢复后 tab、document、URL、requestId 和账号逐一核对', async () => {
+  const save = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  for (const reason of ['tab', 'document', 'url', 'request', 'account-id', 'account-name']) {
+    let s = extension();
+    await s.configure(true);
+    await s.prepare();
+    s = s.restart();
+    let from = s.source;
+    let message = save;
+    if (reason === 'tab') from = { ...from, tab: { ...from.tab, id: 9 } };
+    if (reason === 'document') from = { ...from, documentId: 'new-document' };
+    if (reason === 'url') from = { ...from, url: from.url + '&q=changed' };
+    if (reason === 'request') message = { ...save, requestId: 'old-request' };
+    if (reason === 'account-id') s.actor = '6';
+    if (reason === 'account-name') s.login = 'other';
+    assert.equal((await s.send(message, from)).code, 'stale', reason);
+    assert.equal(s.calls.length, 0, reason);
+    if (reason.startsWith('account-')) assert.equal(s.session['baf_platform_job:1'], undefined, reason);
+  }
+});
+
+test('关闭面板、标签关闭、导航、停用与撤权都清理冷启动 session，重新启用不复活旧请求', async () => {
+  for (const reason of ['cancel', 'close', 'navigate', 'disable', 'revoke']) {
+    let s = extension();
+    await s.configure(true);
+    await s.prepare();
+    s.session.unrelated = { keep: true };
+    s = s.restart();
+    if (reason === 'cancel') await s.send({ type: 'platform:cancel', requestId: 'req' });
+    if (reason === 'close') s.tabs.onRemoved.fire(1);
+    if (reason === 'navigate') s.tabs.onUpdated.fire(1, { status: 'loading' });
+    if (reason === 'disable') await s.configure(false);
+    if (reason === 'revoke') {
+      s.granted = false;
+      s.permissions.onRemoved.fire({ origins: ['https://github.com/*'] });
+    }
+    await new Promise(resolve => setImmediate(resolve));
+    assert.equal(s.session['baf_platform_job:1'], undefined, reason);
+    assert.deepEqual(s.session.unrelated, { keep: true }, reason);
+    s.granted = true;
+    await s.configure(true);
+    s = s.restart();
+    assert.equal((await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' })).code, 'stale', reason);
+  }
+});
+
+test('恢复读取与导航并发时，已清理的文档不能重新获得提交权', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s = s.restart();
+  let reading;
+  let resume;
+  const entered = new Promise(resolve => { reading = resolve; });
+  const paused = new Promise(resolve => { resume = resolve; });
+  s.beforeSessionGet = async key => {
+    if (key !== 'baf_platform_job:1') return;
+    reading();
+    await paused;
+  };
+  const pending = s.send({ type: 'github:save', requestId: 'req', collectionId: '12' });
+  await entered;
+  s.tabs.onUpdated.fire(1, { url: 'https://github.com/search?type=repositories&q=other' });
+  resume();
+  assert.equal((await pending).code, 'stale');
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(s.session['baf_platform_job:1'], undefined);
+  assert.deepEqual(s.calls, []);
+});
+
+test('新请求替代旧请求后，迟到的取消与 save 都不能使用旧凭据', async () => {
+  let s = extension();
+  await s.configure(true);
+  await s.prepare();
+  await s.send({ type: 'platform:prepare', repo: 'demo/project', login: 'demo', requestId: 'next' });
+  s = s.restart();
+  await s.send({ type: 'platform:cancel', requestId: 'req' });
+  assert.equal(s.session['baf_platform_job:1'].requestId, 'next');
+  assert.equal((await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' })).code, 'stale');
+  assert.equal((await s.send({ type: 'github:save', requestId: 'next', collectionId: '12' })).ok, true);
+  assert.deepEqual(s.calls, ['add']);
+});
+
+test('恢复不替换原快照，原生写前 fresh 校验继续拒绝外部状态变化', async () => {
+  const changes = [
+    { details: { starred: false } },
+    { collections: [{ id: '12', title: '已改名' }] },
+    { membershipIds: ['12'] },
+    { item: { id: '99', title: 'demo/project', kind: 'repository' } }
+  ];
+  for (const patch of changes) {
+    let s = extension();
+    await s.configure(true);
+    await s.prepare();
+    s = s.restart();
+    s.snapshotPatch = patch;
+    const response = await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' });
+    assert.equal(response.code, 'stale', JSON.stringify(patch));
+    assert.deepEqual(s.calls, []);
+    assert.equal(s.storage['baf_github_operation:5'], undefined);
+  }
+});
+
+test('session 消费标记写入失败时不调用原生写入', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s.beforeSessionSet = async () => { throw new Error('session unavailable'); };
+  s.ctx.BAF.githubOperations.run = () => assert.fail('消费标记未落盘不得写入');
+  assert.equal((await s.send({ type: 'github:save', requestId: 'req', collectionId: '12' })).ok, false);
+  assert.deepEqual(s.calls, []);
+});
+
+
+test('写后补记操作号失败不覆盖已核实的结果，重启后不能再次写入', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  s.beforeSessionSet = async values => {
+    if (values['baf_platform_job:1'].operationId) throw new Error('session full');
+  };
+  const request = { type: 'github:save', requestId: 'req', collectionId: '12' };
+  const saved = await s.send(request);
+  assert.equal(saved.record.status, 'saved');
+  assert.equal(s.storage['baf_github_operation:5'].at(-1).id, saved.record.id);
+  assert.equal(s.session['baf_platform_job:1'].used, true);
+  assert.equal((await s.restart().send(request)).code, 'stale');
+});
+
+test('主动重新推荐和失败重试可显式发送，重复自动响应不重发 AI', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  let calls = 0;
+  let resume;
+  s.ctx.BAF.githubAI.recommend = async () => {
+    calls++;
+    if (calls === 1) return { ok: false, code: 'failed', error: 'offline failure' };
+    if (calls === 2) await new Promise(resolve => { resume = resolve; });
+    return { ok: true, suggestions: [{ id: '12' }] };
+  };
+  const automatic = { type: 'github:recommend', requestId: 'req' };
+  const explicit = { ...automatic, explicit: true };
+  assert.equal((await s.send(automatic)).code, 'failed');
+  assert.equal((await s.send(automatic)).code, 'stale');
+  const retry = s.send(explicit);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal((await s.send(explicit)).code, 'stale');
+  assert.equal(calls, 2);
+  resume();
+  assert.equal((await retry).ok, true);
+  assert.equal((await s.send(automatic)).ok, true);
+  assert.equal(calls, 2);
+  assert.equal((await s.send(explicit)).ok, true);
+  assert.equal(calls, 3);
+  const restored = s.restart();
+  restored.ctx.BAF.githubAI.recommend = () => assert.fail('恢复后缺少资料不得外发');
+  const response = await restored.send(explicit);
+  assert.equal(response.code, 'stale');
+  assert.match(response.error, /重新读取仓库/);
+});
+
+test('session 或访问级别 API 不可用时其他后台入口正常，默认可信 session 可用', async () => {
+  for (const options of [{ noSession: true }, { accessError: true }, { noAccessLevel: true }]) {
+    const s = extension(options);
+    const ping = await s.send({ type: 'baf:ping' }, { ...s.source, url: 'https://www.bilibili.com/video/BVfake' });
+    assert.equal(ping.ok, true);
+    s.ctx.BAF.platforms.register({ id: 'other', origins: ['https://other.example'], capabilities: {},
+      entryScripts: ['other.js'], readSnapshot: async () => ({ platform: 'other', complete: true,
+        account: { id: '1', name: 'test' }, item: { kind: 'post', id: '7', title: '文章' },
+        collections: [], membershipIds: [] }) });
+    const settings = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html' };
+    assert.equal((await s.send({ type: 'platform:configure', platform: 'other', enabled: true }, settings)).ok, true);
+    const result = await s.send({ type: 'platform:prepare', requestId: 'other' }, { ...s.source, url: 'https://other.example/p/7' });
+    assert.equal(result.snapshot.item.kind, 'post');
+    if (options.noAccessLevel) {
+      assert.equal((await s.configure(true)).ok, true);
+      assert.equal((await s.prepare()).ok, true);
+      assert.equal(s.session['baf_platform_job:1'].snapshot.account.id, '5');
+    } else {
+      assert.equal((await s.configure(true)).ok, false);
+      assert.equal((await s.send({ type: 'baf:ping' }, { ...s.source, url: 'https://www.bilibili.com/video/BVfake' })).ok, true);
+    }
+  }
+});
