@@ -79,6 +79,14 @@
     return (nodes[0].getAttribute('content') || '').trim() || null;
   }
 
+  // 只合并内容一致的仓库标识；账号和公开状态仍沿用各自的严格校验。
+  function repositoryField(selector) {
+    const values = new Set([...document.querySelectorAll(selector)].map(node =>
+      (node.getAttribute('content') || '').trim().toLowerCase()));
+    if (values.size > 1) fail('repo_identity_conflict', '页面中的仓库标识互相冲突');
+    return values.values().next().value;
+  }
+
   function assertHidden() {
     if (exposed || document.hidden !== true || document.visibilityState !== 'hidden' || document.hasFocus()) {
       fail('not_hidden', '仓库页已可见或被聚焦');
@@ -90,20 +98,24 @@
     // 只认后台构造的仓库首页；改名、站内跳转或重定向后的地址都不符。
     if (location.href !== `https://github.com/${target.repo}`) fail('page_changed', '仓库地址与请求不一致');
     if (meta('user-login') !== target.login) fail('account_mismatch', '登录账号与来源不一致');
-    if ((meta('octolytics-dimension-repository_nwo') || '').toLowerCase() !== target.repo.toLowerCase()) {
-      fail('repo_mismatch', '仓库名称与请求不一致');
+    const name = repositoryField('meta[name="octolytics-dimension-repository_nwo"]');
+    if (name) {
+      if (name !== target.repo.toLowerCase()) fail('repo_mismatch', '仓库名称与请求不一致');
+    } else {
+      // 只在缺少名称时使用页面声明的完整分享地址，不能用地址栏自己证明自己。
+      const share = repositoryField('meta[property="og:url"]');
+      if (!share) fail('repo_identity_missing', '缺少仓库名称和分享地址');
+      if (share !== location.href.toLowerCase()) fail('repo_mismatch', '仓库分享地址与请求不一致');
     }
-    // 当前仓库页只有标题旁的可见性标记，未知语言或标记冲突时拒绝。
-    if (document.querySelectorAll('meta[name="octolytics-dimension-repository_public"]').length > 1) {
-      fail('not_public', '无法确认公开状态');
-    }
-    const flag = meta('octolytics-dimension-repository_public');
+    // 公开标记可能和仓库名称、编号一起重复。任意一份为空、私有或未知都不能放行。
+    const flags = document.querySelectorAll('meta[name="octolytics-dimension-repository_public"]');
     const labels = document.querySelectorAll('#repo-title-component [data-testid="repo-visibility-label"]');
-    if ((flag !== null && flag !== 'true') || (!flag && !labels.length) || labels.length > 1 ||
+    if ([...flags].some(flag => flag.getAttribute('content')?.trim() !== 'true') ||
+        (!flags.length && !labels.length) || labels.length > 1 ||
         (labels.length && !['Public', '公开', '公共', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) {
       fail('not_public', '只读取公开仓库');
     }
-    const repoId = meta('octolytics-dimension-repository_id');
+    const repoId = repositoryField('meta[name="octolytics-dimension-repository_id"]');
     if (!/^\d+$/.test(repoId || '')) fail('identity_unknown', '无法确认仓库稳定编号');
     if (target.itemId && (repoId !== target.itemId || (meta('octolytics-actor-id') || 'github:' + target.login) !== target.accountId)) {
       fail('page_changed', '账号或仓库在操作中变化');

@@ -323,6 +323,22 @@ test('清除仅限设置页当前账号，清除前的在途读取不得重新�
   assert.equal(s.storage.baf_github_catalogs, undefined);
 });
 
+test('仓库标识不明、冲突和目标不符分别提示，不能继续预选或提交', async () => {
+  const s = extension();
+  await s.configure(true);
+  await s.prepare();
+  for (const [readError, expected] of [
+    ['repo_identity_missing', /缺少仓库标识/], ['repo_identity_conflict', /互相冲突/], ['repo_mismatch', /与所选仓库不一致/]
+  ]) {
+    s.snapshotPatch = { readError };
+    const result = await s.prepare();
+    assert.equal(result.ok, false);
+    assert.match(result.error, expected);
+    assert.equal(result.previewAccountId, null);
+    assert.equal(s.session['baf_platform_job:1'], undefined);
+  }
+});
+
 test('读取失败不覆盖目录，仅原账号仍可核实时允许保留目录并分类提示', async () => {
   const s = extension();
   await s.configure(true);

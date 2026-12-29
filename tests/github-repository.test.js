@@ -151,6 +151,9 @@ function setup(config = {}) {
   if (config.nwo !== null) putMeta('octolytics-dimension-repository_nwo', config.nwo ?? repo);
   if (config.isPublic !== null) putMeta('octolytics-dimension-repository_public', config.isPublic ?? 'true');
   if (config.repoId !== null) putMeta('octolytics-dimension-repository_id', config.repoId ?? '1296269');
+  for (const name of config.extraNames || []) putMeta('octolytics-dimension-repository_nwo', name);
+  for (const id of config.extraIds || []) putMeta('octolytics-dimension-repository_id', id);
+  for (const flag of config.extraPublic || []) putMeta('octolytics-dimension-repository_public', flag);
 
   const toggle = element('button', { 'data-testid': 'star-dropdown-button', 'aria-haspopup': 'dialog' }, [], clicked);
   if (config.loading !== null) toggle.attributes['data-loading'] = config.loading ?? 'false';
@@ -339,6 +342,7 @@ function setup(config = {}) {
     querySelectorAll(selector) {
       const meta = /^meta\[name="(.+)"\]$/.exec(selector);
       if (meta) return metas.filter(node => node.getAttribute('name') === meta[1]);
+      if (selector === 'meta[property="og:url"]') return (config.shareUrls || []).map(content => element('meta', { content }));
       if (selector.includes('repo-visibility-label')) return config.label ? [{ textContent: config.label }] : [];
       if (selector === SELECT.toggle) return config.toggle === false ? [] : extraToggle ? [toggle, extraToggle] : [toggle];
       if (selector === SELECT.star) return config.star === false ? [] : config.extraStar ? [star, star] : [star];
@@ -438,6 +442,44 @@ async function rejected(config, request, code) {
   assert.equal(outcome.error.code, code);
   return { page, error: outcome.error };
 }
+
+test('QuickPane：仓库标识重复但值一致，或名称缺失且分享地址可核对时能读取', async () => {
+  const repo = 'zxbdzh/QuickPane';
+  const repoId = '1350115135';
+  for (const patch of [
+    { extraNames: [repo], extraIds: [repoId] },
+    { extraNames: [repo], extraIds: [repoId], isPublic: 'true', extraPublic: ['true'] },
+    { nwo: null, shareUrls: [`https://github.com/${repo}`] }
+  ]) {
+    const page = setup({ repo, repoId, isPublic: null, label: '公共', ...patch,
+      lists: [{ id: '11', name: '工具', selected: false }] });
+    const { value, error } = await run(page, { repo, login: LOGIN });
+    assert.equal(error?.code, undefined);
+    assert.equal(value.item.id, repoId);
+    assert.equal(value.item.title, repo);
+    assert.deepEqual(page.clicked, [page.toggle]);
+  }
+});
+
+test('仓库名称缺失、编号冲突或分享地址不可信时不能点菜单', async () => {
+  const url = `https://github.com/${REPO}`;
+  for (const [patch, code] of [
+    [{ nwo: null }, 'repo_identity_missing'],
+    [{ nwo: null, shareUrls: [url + '-other'] }, 'repo_mismatch'],
+    [{ nwo: null, shareUrls: [url, 'https://example.com/'] }, 'repo_identity_conflict'],
+    [{ nwo: null, shareUrls: [url], repoId: null }, 'identity_unknown'],
+    [{ nwo: null, shareUrls: [url], isPublic: 'false' }, 'not_public'],
+    [{ nwo: 'other/repo', shareUrls: [url] }, 'repo_mismatch'],
+    [{ extraNames: ['other/repo'], shareUrls: [url] }, 'repo_identity_conflict'],
+    [{ extraIds: ['42'] }, 'repo_identity_conflict'],
+    [{ label: '公共', extraPublic: ['false'] }, 'not_public'],
+    [{ label: '公共', extraPublic: [''] }, 'not_public'],
+    [{ label: '专用', extraPublic: ['true'] }, 'not_public']
+  ]) {
+    const { page } = await rejected(patch, { repo: REPO, login: LOGIN }, code);
+    assert.equal(page.clicked.length, 0);
+  }
+});
 
 test('读取公开仓库的列表、归属和 Star 状态，只展开一次菜单', async () => {
   const page = setup({ lists: [

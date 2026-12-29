@@ -107,7 +107,9 @@
     list_unknown: 'GitHub 列表未读全，请重新读取。',
     star_state_unknown: '无法确认 Star 状态，请刷新仓库页后重试。',
     not_public: '未确认仓库为公开，已停止读取。',
-    repo_mismatch: '仓库地址已变化，请打开当前仓库首页。',
+    repo_identity_missing: '后台页缺少仓库标识，暂时无法核实。请重新读取。',
+    repo_identity_conflict: '后台页的仓库标识互相冲突，已停止读取。',
+    repo_mismatch: '后台页标明的仓库与所选仓库不一致，已停止读取。',
     account_mismatch: 'GitHub 登录账号已变化，请刷新页面。',
     not_hidden: '后台仓库页已被接管，请重新读取。',
     action_unknown: '未找到唯一的仓库操作区，请重新读取。'
@@ -231,7 +233,8 @@
       if (id !== 'github' || !active()) return failure;
       if (!await enabled(adapter)) return { ok: false, error: 'GitHub 已关闭或站点权限已撤回。' };
       const code = error?.code;
-      const retain = !['account_mismatch', 'not_public', 'repo_mismatch', 'page_changed'].includes(code) && await sameSource();
+      const retain = !['account_mismatch', 'not_public', 'repo_mismatch', 'page_changed',
+        'repo_identity_missing', 'repo_identity_conflict', 'identity_unknown'].includes(code) && await sameSource();
       const reason = Object.hasOwn(readErrors, code) ? readErrors[code] : '后台仓库页读取中断，请重新读取。';
       return { ok: false, error: reason, previewAccountId: retain ? owner : null };
     } finally {
