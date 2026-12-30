@@ -24,8 +24,6 @@
   const SETTLE_MS = 600;
   // 写入后等待原生保存结束的总时限，覆盖菜单关闭、Star 更新和新列表提交。
   const WRITE_TIMEOUT = 12000;
-  // README 只保留文字介绍：代码、图片和徽章不是用途数据。
-  const SKIP_TEXT = new Set(['PRE', 'CODE', 'IMG', 'SVG', 'PICTURE', 'VIDEO', 'SCRIPT', 'STYLE']);
 
   const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
   const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -382,25 +380,6 @@
     }
     return { collections, membershipIds };
   }
-  // README 只取可见文字：跳过代码块、图片和徽章，限制在 800 字以内。
-  function textOf(node) {
-    if (!node || SKIP_TEXT.has(node.tagName)) return '';
-    if (node.hidden || node.getAttribute?.('aria-hidden') === 'true') return '';
-    // 混有行内链接的段落仍保留文字节点，不能只遍历元素子节点。
-    const children = Array.from(node.childNodes || node.children || []);
-    const raw = children.length ? children.map(textOf).join(' ') : node.textContent || '';
-    return raw.replace(/\s+/g, ' ').trim();
-  }
-
-  function repositoryDetails(starred) {
-    return {
-      starred,
-      about: textOf(document.querySelector('[data-testid="repo-description"]')),
-      topics: [...new Set([...document.querySelectorAll('a.topic-tag')].map(textOf).filter(Boolean))],
-      language: textOf(document.querySelector('[itemprop="programmingLanguage"]')),
-      readme: textOf(document.querySelector('#readme article, article.markdown-body')).slice(0, 800)
-    };
-  }
 
   function sameCollections(actual, expected) {
     if (!Array.isArray(actual) || !Array.isArray(expected) || actual.length !== expected.length) return false;
@@ -627,7 +606,7 @@
       fail('page_changed', '仓库在读取过程中变化');
     }
     // 写前、写后只核对收藏状态，不重复遍历 README 和主题。
-    const details = request.stateOnly ? { starred: finalState.starred } : repositoryDetails(finalState.starred);
+    const details = request.stateOnly ? { starred: finalState.starred } : globalThis.BAF.githubDetails(finalState.starred);
     session = {
       repo, login, repoId: finalId, accountId: actor || 'github:' + login,
       toggle: finalState.toggle, dialog,

@@ -234,6 +234,7 @@ function withForm(s, mode = 'ok') {
   const steps = [];
   let members = initial.membershipIds;
   s.form = async (step, request) => {
+    if (step === 'inspect') return mode === 'fast' ? { ...full, membershipIds: members } : null;
     steps.push(step);
     if (step === 'prepare') {
       assert.equal(request.accountId, '5');
@@ -260,6 +261,41 @@ function withForm(s, mode = 'ok') {
   };
   return steps;
 }
+
+test('手动首读及追加、结果移出均无需后台仓库页，未受理的旧快照不能写入', async () => {
+  const s = extension();
+  await s.configure(true);
+  const steps = withForm(s, 'fast');
+  const initial = await s.prepare();
+  assert.equal(initial.snapshot.item.id, '2');
+  assert.equal(initial.snapshot.collections.length, 2);
+  const save = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+  const added = await s.send(save);
+  assert.equal(added.record.status, 'saved');
+  assert.equal((await s.send(save)).code, 'stale');
+  const removed = await s.send({ type: 'github:remove', operationId: added.record.id });
+  assert.equal(removed.record.status, 'removed');
+  assert.equal(s.opened.length, 0);
+  assert.equal(steps.filter(v => v === 'commit').length, 2);
+});
+
+test('精确搜索不允许身份冲突或过期文档降级为可提交的面板', async () => {
+  for (const mode of ['stale', 'cancel', 'account']) {
+    const s = extension();
+    await s.configure(true);
+    s.form = async step => {
+      assert.equal(step, 'inspect');
+      if (mode === 'cancel') await s.send({ type: 'platform:cancel', requestId: 'req' });
+      if (mode === 'account') s.actor = '9';
+      if (mode === 'stale') return { stale: true };
+      return { platform: 'github', complete: true, item: { id: '2', title: 'demo/project', kind: 'repository' },
+        account: { id: '5', name: 'demo' }, details: { starred: true }, collections: [], membershipIds: [] };
+    };
+    assert.equal((await s.prepare()).ok, false, mode);
+    assert.equal(s.opened.length, 0, mode);
+    assert.equal(s.session['baf_platform_job:1'], undefined);
+  }
+});
 
 test('面板确认后才走网页表单，待核对先落盘，追加和定向移出均不额外开页', async () => {
   const s = extension();

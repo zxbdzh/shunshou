@@ -19,8 +19,21 @@ function fixture(options = {}) {
     'octolytics-dimension-repository_nwo': 'demo/project', 'octolytics-dimension-repository_public': 'true'
   };
   const rows = () => [11, 12].map(id => ({ id, name: '目录' + id, repoIncluded: state.members.includes(String(id)) }));
+  const route = {
+    type: 'repositories', logged_in: true, page: 1, page_count: 1, result_count: 1,
+    errors: [], warn_limited_results: false,
+    results: [{ id: '42', public: true, type: 'Public', starred_by_current_user: true,
+      repo: { repository: { id: 42, owner_login: 'demo', name: 'project', ...options.repository } },
+      language: 'JavaScript', topics: ['demo'], hl_trunc_description: 'Demo', ...options.result }],
+    ...options.route
+  };
   const doc = {
     querySelectorAll(selector) {
+      if (selector.includes('blackbird-search')) {
+        if (!options.search) return [];
+        const data = node({}, JSON.stringify({ payload: { blackbirdSearchRoute: route } }));
+        return options.duplicateScript ? [data, data] : [data];
+      }
       const key = /^meta\[name="([^"]+)"\]$/.exec(selector)?.[1];
       if (key === 'octolytics-dimension-repository_public' && options.flags) {
         return options.flags.map(content => node({ content }));
@@ -47,10 +60,15 @@ function fixture(options = {}) {
     contains: n => n === form };
   const fragment = { querySelectorAll: selector => selector === 'form' ? (options.duplicate ? [form, form] : [form]) : [root] };
   const document = {
-    querySelectorAll: selector => [node({ content: selector.includes('actor-id') ? state.actor : 'demo' })],
+    querySelectorAll: selector => selector.includes('actor-id') ? [node({ content: state.actor })]
+      : selector.includes('user-login') ? [node({ content: 'demo' })]
+      : selector.includes('repository_id') ? (options.sourceIds || ['42']).map(content => node({ content }))
+      : selector.includes('repository_nwo') ? [node({ content: 'demo/project' })]
+      : selector.includes('repository_public') ? [node({ content: options.sourcePublic ?? 'true' })] : [],
     createElement: () => ({ set innerHTML(type) { this.content = type === 'form' ? fragment : doc; } })
   };
   const sandbox = {
+    BAF: { githubDetails: () => ({ readme: '仅详情页简介', topics: [], about: '', language: '' }) },
     document, location, window: { addEventListener(type, listener) { state[type] = listener; } },
     performance: { now: () => state.now }, crypto: { randomUUID: () => 'once' }, setTimeout() {},
     AbortSignal, FormData: class extends FormData {
@@ -66,6 +84,7 @@ function fixture(options = {}) {
     async fetch(url, opts) {
       state.calls.push({ url, opts });
       const path = new URL(url).pathname;
+      if (path === '/search' && options.searchRedirect) return { type: 'opaqueredirect', status: 0 };
       if (opts.method === 'POST') {
         const body = opts.body;
         state.writes.push({ url, ids: body.getAll('list_ids[]'), dirty: body.get('user_list_menu_dirty') });
@@ -91,8 +110,94 @@ function fixture(options = {}) {
     }
   };
   vm.runInNewContext(code, sandbox);
-  return { state, location, api: sandbox.BAF.githubListForm };
+  return { state, location, route, api: sandbox.BAF.githubListForm };
 }
+
+test('精确搜索首读、追加和移出各取新证据，仓库首页不可用也不访问它', async () => {
+  const { api, state } = fixture({ search: true, repoRedirect: true });
+  const first = await api.inspect({ ...request, itemId: undefined });
+  assert.equal(first.item.id, '42');
+  assert.equal(first.details.starred, true);
+  assert.equal(first.details.language, 'JavaScript');
+  assert.deepEqual([...first.details.topics], ['demo']);
+  assert.deepEqual([...first.membershipIds], ['list-11']);
+  assert.equal(state.writes.length, 0);
+  for (const type of ['add', 'remove']) {
+    const ready = await api.prepare(request);
+    assert.equal(ready.fresh.complete, true);
+    const checked = await api.recheck(ready.ticket);
+    assert.deepEqual([...checked.membershipIds], [...ready.fresh.membershipIds]);
+    assert.equal((await api.commit({ ticket: ready.ticket, change: { ...change, type } })).submitted, true);
+    const after = await api.verify(request);
+    assert.deepEqual([...after.membershipIds], type === 'add' ? ['list-11', 'list-12'] : ['list-11']);
+  }
+  assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 0);
+  assert.equal(state.calls.filter(c => c.url === origin + '/search?type=repositories&q=repo%3Ademo%2Fproject').length, 5);
+  assert.ok(state.calls.filter(c => !c.opts.method).every(c => c.opts.cache === 'no-store' && c.opts.redirect === 'manual'));
+  assert.equal(state.writes.length, 2);
+});
+
+test('未 Star 可手选，但不能据此放行已 Star 操作；首读拒绝错误归属或未核实空目录', async () => {
+  const { api, state } = fixture({ search: true, result: { starred_by_current_user: false }, members: [] });
+  assert.equal((await api.inspect(request)).details.starred, false);
+  assert.equal((await api.prepare(request)).stale, true);
+  assert.equal((await api.verify(request)).stale, true);
+  assert.equal(state.writes.length, 0);
+  for (const options of [{ verify: { repositoryId: 99 } }, { verify: { lists: [], listsContainingRepoCount: 0, repoIsOnAnyList: false } },
+    { verify: { lists: [{ id: 11, name: '目录11', repoIncluded: true }] } }, { result: { starred_by_current_user: false } }]) {
+    const snapshot = await fixture({ search: true, ...options }).api.inspect(request);
+    assert.notEqual(snapshot?.complete, true);
+  }
+});
+
+test('精确搜索在匹配详情页才读取 README，同值重复编号兼容，冲突或非公开时不读取列表', async () => {
+  const href = origin + '/demo/project?tab=readme#intro';
+  const { api, location } = fixture({ search: true, sourceIds: ['42', '42'] });
+  const card = await api.inspect(request);
+  assert.equal(card.details.readme, '');
+  location.href = href;
+  const detail = await api.inspect({ ...request, href });
+  assert.equal(detail.details.readme, '仅详情页简介');
+  for (const options of [{ sourceIds: ['42', '2'] }, { sourcePublic: 'false' }]) {
+    const h = fixture({ search: true, ...options });
+    h.location.href = href;
+    assert.equal((await h.api.inspect({ ...request, href })).stale, true);
+    assert.equal(h.state.calls.some(call => call.url.includes('/lists')), false);
+  }
+});
+
+test('写后必须重新查询当前用户的 Star，不能用提交前的搜索结果报成功', async () => {
+  const { api, state, route } = fixture({ search: true });
+  const ready = await api.prepare(request);
+  route.results[0].starred_by_current_user = false;
+  const result = await api.verify(request);
+  assert.equal(result.stale, true);
+  assert.equal(state.calls.filter(call => call.url.includes('/search?')).length, 2);
+  api.discard(ready.ticket);
+});
+
+test('精确搜索的账号、仓库、公开性、Star 或唯一性冲突绝不改走首页提交', async () => {
+  for (const options of [{ meta: { 'octolytics-actor-id': '8' } }, { meta: { 'user-login': 'other' } },
+    { repository: { owner_login: 'other' } }, { repository: { name: 'renamed' } },
+    { repository: { id: 51 } }, { result: { id: '51' } }, { result: { public: false } },
+    { result: { type: 'Private' } }, { result: { starred_by_current_user: 'true' } },
+    { route: { result_count: 2 } }, { route: { logged_in: false } }, { duplicateScript: true },
+    { route: { errors: ['unavailable'] } }, { route: { warn_limited_results: true } },
+    { denied: '/search' }, { searchRedirect: true }]) {
+    const { api, state } = fixture({ search: true, ...options });
+    assert.equal((await api.prepare(request))?.stale, true, JSON.stringify(options));
+    assert.equal((await api.verify(request))?.stale, true, JSON.stringify(options));
+    assert.equal((await api.inspect(request))?.stale, true, JSON.stringify(options));
+    assert.equal(state.calls.some(c => c.url === origin + '/demo/project'), false);
+    assert.equal(state.writes.length, 0);
+  }
+});
+
+test('尚未被搜索收录时不把零结果当作未 Star 或空目录，保留原核验兼容路径', async () => {
+  const { api } = fixture({ search: true, route: { results: [], result_count: 0, page_count: 0 } });
+  assert.equal(await api.inspect(request), null);
+  assert.equal((await api.prepare(request)).fresh.details.starred, true);
+});
 
 test('完整表单按原归属追加或移出，不能重复提交，表单字段不出隔离环境', async () => {
   for (const [members, type, expected] of [

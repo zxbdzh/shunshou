@@ -29,7 +29,9 @@
       credentials: 'same-origin', cache: 'no-store', redirect: 'manual', headers, signal: AbortSignal.timeout(5000)
     });
     // 不跟随重定向。仓库文档重定向时只能退回自有标签重新核实，表单和权限异常直接停手。
-    if (response.type === 'opaqueredirect' && !fragment) throw new Error('仓库文档不可用');
+    if (response.type === 'opaqueredirect' && !fragment && accept === 'text/html' && !url.startsWith(origin + '/search?')) {
+      throw new Error('仓库文档不可用');
+    }
     if (response.type === 'opaqueredirect' || [401, 403, 404, 429].includes(response.status)) stale();
     if (response.status !== 200 || response.url !== url ||
         response.headers.get('content-type')?.split(';')[0] !== accept) throw new Error('不支持的页面');
@@ -39,18 +41,69 @@
     return template.content;
   }
 
-  // 列表片段没有账号和 Star 的独立证据，每次与新取的仓库文档并行核对。
-  function checkRepository(doc, request) {
+  function validSource(request) {
+    return sameSource(request) && /^[1-9]\d*$/.test(request.accountId) &&
+      /^[\w-]+\/[\w.-]+$/.test(request.repo) && !/\/(?:\.|\.\.)$/.test(request.repo);
+  }
+
+  // GitHub 的精确搜索包含当前用户的 Star 布尔值，不用星标总数、列表归属或旧页面推断。
+  async function searchRepository(request) {
+    const url = origin + '/search?type=repositories&q=' + encodeURIComponent('repo:' + request.repo);
+    const doc = await read(url, 'text/html');
     if (!sameSource(request) || meta(doc, 'user-login') !== request.login ||
-        meta(doc, 'octolytics-actor-id') !== request.accountId ||
-        meta(doc, 'octolytics-dimension-repository_id') !== request.itemId ||
-        meta(doc, 'octolytics-dimension-repository_nwo')?.toLowerCase() !== request.repo.toLowerCase()) stale();
+        meta(doc, 'octolytics-actor-id') !== request.accountId) stale();
+    const nodes = doc.querySelectorAll('react-app[app-name="blackbird-search"] script[type="application/json"][data-target="react-app.embeddedData"]');
+    if (!nodes.length) return null;
+    if (nodes.length !== 1) stale();
+    const route = JSON.parse(nodes[0].textContent)?.payload?.blackbirdSearchRoute;
+    if (!route) return null;
+    if (route.type !== 'repositories' || route.logged_in !== true || !Array.isArray(route.results) ||
+        !Array.isArray(route.errors) || route.errors.length || route.warn_limited_results !== false) stale();
+    // 新仓库和部分派生仓库可能没有被收录。此时没有证据，不能按未 Star 处理。
+    if (!route.results.length && route.result_count === 0) return null;
+    if (route.results.length !== 1 || route.result_count !== 1 || route.page !== 1 || route.page_count !== 1) stale();
+    const row = route.results[0];
+    const repo = row?.repo?.repository;
+    if (!Number.isSafeInteger(repo?.id) || repo.id <= 0 || row.id !== String(repo.id) ||
+        (request.itemId && request.itemId !== row.id) || typeof repo.owner_login !== 'string' ||
+        typeof repo.name !== 'string' || (repo.owner_login + '/' + repo.name).toLowerCase() !== request.repo.toLowerCase() ||
+        row.public !== true || row.type !== 'Public' || typeof row.starred_by_current_user !== 'boolean') stale();
+    if (isDetail(request)) {
+      // 详情页可能因局部导航留下重复标记，只接受与搜索结果完全一致的仓库。
+      const ids = document.querySelectorAll('meta[name="octolytics-dimension-repository_id"]');
+      const names = document.querySelectorAll('meta[name="octolytics-dimension-repository_nwo"]');
+      if (!ids.length || [...ids].some(n => n.getAttribute('content')?.trim() !== row.id) ||
+          [...names].some(n => n.getAttribute('content')?.trim().toLowerCase() !== request.repo.toLowerCase())) stale();
+      checkPublic(document);
+    }
+    return row;
+  }
+
+  // 写前、写后各做一次独立查询。只有页面未提供该结构或未收录时才沿用仓库文档。
+  async function verifyStar(request) {
+    const row = await searchRepository(request);
+    if (!row) return checkRepository(await read(origin + '/' + request.repo, 'text/html'), request);
+    if (!row.starred_by_current_user) stale();
+  }
+  function isDetail(request) {
+    return request.href.split(/[?#]/)[0].replace(/\/$/, '').toLowerCase() === origin + '/' + request.repo.toLowerCase();
+  }
+
+  function checkPublic(doc) {
     const labels = doc.querySelectorAll('#repo-title-component [data-testid="repo-visibility-label"]');
     // 与后台菜单一致，部分仓库仅在标题区标明可见性，已有标记则必须全部一致。
     const flags = doc.querySelectorAll('meta[name="octolytics-dimension-repository_public"]');
     if ([...flags].some(flag => flag.getAttribute('content')?.trim() !== 'true') ||
         (!flags.length && !labels.length) || labels.length > 1 ||
         (labels.length && !['Public', '公开', '公共', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) stale();
+  }
+
+  function checkRepository(doc, request) {
+    if (!sameSource(request) || meta(doc, 'user-login') !== request.login ||
+        meta(doc, 'octolytics-actor-id') !== request.accountId ||
+        meta(doc, 'octolytics-dimension-repository_id') !== request.itemId ||
+        meta(doc, 'octolytics-dimension-repository_nwo')?.toLowerCase() !== request.repo.toLowerCase()) stale();
+    checkPublic(doc);
     const stars = doc.querySelectorAll('button[data-testid="star-button"]');
     const label = stars[0]?.getAttribute('aria-label')?.toLowerCase();
     if (stars.length !== 1 || !label) throw new Error('无原生星标按钮');
@@ -76,7 +129,7 @@
     };
   }
 
-  async function readForm(request) {
+  async function readForm(request, readOnly = false) {
     const fragment = await read(origin + '/' + request.repo + '/lists', 'text/html', true);
     const roots = fragment.querySelectorAll('.js-user-list-menu-content-root');
     const forms = fragment.querySelectorAll('form');
@@ -94,10 +147,11 @@
         : node.getAttribute('aria-selected') === 'false' ? false : null
     }));
     const fresh = snapshot(request, rows);
+    if (!rows.length || form.querySelectorAll('[role="option"]').length !== rows.length) return null;
+    if (readOnly) return fresh;
     const body = new FormData(form);
     if (body.has('repository_id') && body.get('repository_id') !== request.itemId) stale();
-    if (!rows.length || form.querySelectorAll('[role="option"]').length !== rows.length ||
-        body.getAll('repository_id').length !== 1 || !body.has('list_ids[]') ||
+    if (body.getAll('repository_id').length !== 1 || !body.has('list_ids[]') ||
         body.getAll('user_list_menu_dirty').length !== 1) return null;
     return { body, fresh };
   }
@@ -105,7 +159,7 @@
   // 两路各自校验后再合并，不能让先到的网络错误掩盖另一路的身份冲突或拒绝。
   async function withRepository(request, readData) {
     const [repo, data] = await Promise.allSettled([
-      read(origin + '/' + request.repo, 'text/html').then(doc => checkRepository(doc, request)),
+      verifyStar(request),
       readData(request)
     ]);
     if (repo.reason?.stale || data.reason?.stale || !sameSource(request)) return { stale: true };
@@ -117,10 +171,43 @@
     return data.value.fresh ? { body: data.value.body, fresh: partial } : partial;
   }
 
+  // 首读先确认公开仓库，再交叉检查两个列表来源。只读分支不构造表单体或签发提交票据。
+  async function inspect(request) {
+    if (!validSource(request)) return { stale: true };
+    try {
+      const row = await searchRepository(request);
+      if (!row) return null;
+      const current = { ...request, itemId: row.id };
+      const [form, lists] = await Promise.allSettled([readForm(current, true), readLists(current)]);
+      if (form.reason?.stale || lists.reason?.stale || !sameSource(request)) stale();
+      const result = lists.value;
+      if (!form.value || !result || !result.collections.length) return null;
+      const names = new Map(form.value.collections.map(item => [item.id, item.title]));
+      const selected = new Set(form.value.membershipIds);
+      if (names.size !== result.collections.length || result.collections.some(item => names.get(item.id) !== item.title) ||
+          selected.size !== result.membershipIds.length || result.membershipIds.some(id => !selected.has(id)) ||
+          (!row.starred_by_current_user && selected.size)) stale();
+      const starred = row.starred_by_current_user;
+      const details = { starred, about: typeof row.hl_trunc_description === 'string'
+        ? row.hl_trunc_description.replace(/<[^>]*>/g, '').slice(0, 200) : '',
+        topics: Array.isArray(row.topics) ? row.topics.filter(t => typeof t === 'string').slice(0, 10) : [],
+        language: typeof row.language === 'string' ? row.language.slice(0, 30) : '', readme: '' };
+      // 仅匹配的仓库详情页可补充 README，搜索、推荐等卡片不读取宿主页面正文。
+      if (isDetail(current)) {
+        const local = BAF.githubDetails(starred);
+        details.readme = local.readme;
+        if (local.about) details.about = local.about;
+        if (local.language) details.language = local.language;
+        if (local.topics.length) details.topics = local.topics;
+      }
+      return { ...result, details };
+    } catch (error) {
+      return error?.stale ? { stale: true } : null;
+    }
+  }
+
   async function prepare(request) {
-    if (!sameSource(request) || !/^[1-9]\d*$/.test(request.accountId) ||
-        !/^[1-9]\d*$/.test(request.itemId) || !/^[\w-]+\/[\w.-]+$/.test(request.repo) ||
-        /\/(?:\.|\.\.)$/.test(request.repo)) return { stale: true };
+    if (!validSource(request) || !/^[1-9]\d*$/.test(request.itemId)) return { stale: true };
     const expires = performance.now() + TTL;
     const result = await withRepository(request, readForm);
     if (!result || result.stale) return result;
@@ -188,10 +275,10 @@
   }
 
   async function verify(request) {
-    if (!sameSource(request)) return null;
+    if (!validSource(request) || !/^[1-9]\d*$/.test(request.itemId)) return { stale: true };
     return withRepository(request, readLists);
   }
 
   window.addEventListener('pagehide', () => { pending = undefined; });
-  BAF.githubListForm = { prepare, recheck, commit, discard, verify };
+  BAF.githubListForm = { inspect, prepare, recheck, commit, discard, verify };
 })();

@@ -196,7 +196,8 @@ async function mutate(instance, before, action, beforeWrite) {
 test('GitHub 来源读取使用独立隐藏标签并核对来源账号', async () => {
   const h = harness();
   assert.deepEqual([...h.adapter.entryScripts], ['src/ui/motion.js', 'src/ui/snapshot-panel.js',
-    'src/platforms/github/panel.js', 'src/platforms/github/list-form.js', 'src/platforms/github/entry.js']);
+    'src/platforms/github/panel.js', 'src/platforms/github/details.js', 'src/platforms/github/list-form.js',
+    'src/platforms/github/entry.js']);
   assert.equal(h.adapter.capabilities.readOnly, undefined);
   assert.equal(h.adapter.capabilities.remove, true);
   const result = await h.adapter.readSnapshot(h.context());

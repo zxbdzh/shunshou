@@ -123,7 +123,8 @@
           try {
             // 提前注入仅用于读仓库头；所有需要点击菜单的路径仍等标签加载完成。
             const [injected] = await chrome.scripting.executeScript({
-              target: { tabId: tab.id }, files: ['src/platforms/github/repository.js'], injectImmediately: true
+              target: { tabId: tab.id }, files: ['src/platforms/github/details.js', 'src/platforms/github/repository.js'],
+              injectImmediately: true
             });
             pinned = injected?.documentId;
           } catch {
@@ -218,6 +219,19 @@
     if (header && accountId !== header.accountId) throw failure('stale', '来源账号已变化');
     if (accountId !== null) await onSource?.(accountId);
     if (!active()) return;
+    // 仅面板首读使用轻量路径，写后补查和扩展历史不能递归回到首读。
+    if (!header && sourcePage && message.type === 'platform:prepare' && /^[1-9]\d*$/.test(accountId)) {
+      const current = await formStep(sender, 'inspect', { href: sender.url, repo, login, accountId }).catch(() => null);
+      if (!active() || signal.aborted) return;
+      if (current?.stale || await checkSource(sender, login) !== accountId) {
+        throw failure('page_changed', '无法核实账号或仓库状态');
+      }
+      if (current) {
+        checkedBefore(current, repo, login);
+        if (current.account.id !== accountId) throw failure('account_mismatch', '登录账号已变化');
+        return current;
+      }
+    }
     const page = hiddenPage(sender, repo, readers);
     try {
       await page.start();
@@ -504,7 +518,7 @@
     id: 'github', origins: [origin],
     capabilities: { starred: true, multipleCollections: true, createCollection: true, save: true, remove: true },
     entryScripts: ['src/ui/motion.js', 'src/ui/snapshot-panel.js', 'src/platforms/github/panel.js',
-      'src/platforms/github/list-form.js', 'src/platforms/github/entry.js'],
+      'src/platforms/github/details.js', 'src/platforms/github/list-form.js', 'src/platforms/github/entry.js'],
     readSnapshot,
     mutate
   });

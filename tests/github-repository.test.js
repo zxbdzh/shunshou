@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../src/platforms/github/repository.js', import.meta.url), 'utf8');
+const source = ['details.js', 'repository.js'].map(file =>
+  readFileSync(new URL('../src/platforms/github/' + file, import.meta.url), 'utf8')).join('\n');
 
 const REPO = 'octocat/hello-world';
 const LOGIN = 'octocat';
