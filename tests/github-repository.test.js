@@ -381,6 +381,7 @@ function setup(config = {}) {
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
     Date: { now: clock.now },
+    performance: { now: clock.now },
     Event,
     KeyboardEvent,
     MutationObserver,
@@ -666,6 +667,30 @@ test('位置标记重复或越界时拒绝', async () => {
   ] }, { repo: REPO, login: LOGIN }, 'list_unknown');
 });
 
+test('菜单内容变化满 600ms 即继续，不再等下一个轮询周期', async () => {
+  const page = setup({ lists: [{ id: '11', name: '示例', selected: false }] });
+  let completedAt;
+  const read = page.read({ repo: REPO, login: LOGIN }).then(value => {
+    completedAt = page.clock.now();
+    return value;
+  });
+  const advance = async ms => {
+    await page.clock.advance(ms);
+    for (let i = 0; i < 12; i++) await null;
+  };
+  await advance(0);
+  await advance(120);
+  page.option('11').attributes['aria-selected'] = 'true';
+  page.notify();
+  await advance(599);
+  assert.equal(completedAt, undefined);
+  await advance(1);
+  await advance(480);
+  assert.equal(completedAt, 720);
+  assert.deepEqual([...(await read).membershipIds], ['11']);
+  assert.equal(page.clicked.length, 1);
+});
+
 test('菜单延迟出现时按 DOM 变化事件等到加载完成再读', async () => {
   const page = setup({ autoMenu: false, lists: [{ id: '11', name: '下载工具', selected: true }] });
   page.clock.setTimeout(() => page.showMenu(), 3000);
@@ -842,7 +867,7 @@ test('加入列表前核对完整快照，只点一次目标选项，保存后 S
       collections: read.value.collections, membershipIds: read.value.membershipIds }
   });
   assert.equal(outcome.error, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(outcome.value)), { submitted: true });
+  assert.equal(outcome.value.submitted, true);
   assert.equal(option.getAttribute('aria-selected'), 'true');
   assert.equal(page.clicked.filter(node => node.tagName === 'LI').length, 1);
   assert.equal(page.star.getAttribute('aria-label'), `Unstar ${REPO}`);
@@ -886,7 +911,7 @@ test('首次收藏和已 Star 追加都会在原生选中与 Star 事件后推�
     for (let i = 0; i < 12; i++) await null;
     assert.equal(submitted, true);
     assert.equal(page.clicked.filter(node => node.tagName === 'LI').length, 1);
-    await writing;
+    assert.equal((await writing).starWaitMs, starred ? 0 : 41);
   }
 });
 

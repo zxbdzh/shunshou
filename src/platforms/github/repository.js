@@ -46,15 +46,19 @@
     throw error;
   }
 
-  async function waitFor(check, timeout, code, message) {
-    const immediate = check();
-    if (immediate) return immediate;
+  async function waitFor(check, timeout, code, message, stableMs = 0, root = document) {
+    if (!stableMs) {
+      const immediate = check();
+      if (immediate) return immediate;
+    }
     return new Promise((resolve, reject) => {
       const observer = new MutationObserver(changed);
+      let previous, stableTimer;
       const timer = setTimeout(() => finish(reject, Object.assign(new Error(message), { code })), timeout);
       function finish(done, value) {
         observer.disconnect();
         clearTimeout(timer);
+        clearTimeout(stableTimer);
         document.removeEventListener('readystatechange', changed);
         document.removeEventListener('visibilitychange', changed);
         done(value);
@@ -62,14 +66,23 @@
       function changed() {
         try {
           const value = check();
-          if (value) finish(resolve, value);
+          if (!stableMs) {
+            if (value) finish(resolve, value);
+            return;
+          }
+          // 只在目标内容改变时重新计时，页面其他动画或更新不延长等待。
+          if (value === previous) return;
+          previous = value;
+          clearTimeout(stableTimer);
+          if (value) stableTimer = setTimeout(() => finish(resolve, value), stableMs);
         } catch (error) {
           finish(reject, error);
         }
       }
-      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
       document.addEventListener('readystatechange', changed);
       document.addEventListener('visibilitychange', changed);
+      if (stableMs) changed();
     });
   }
   function meta(name) {
@@ -219,6 +232,7 @@
       option.getAttribute('data-id') || '',
       option.getAttribute('aria-selected') || '',
       option.getAttribute('aria-labelledby') || option.getAttribute('aria-label') || '',
+      nameOf(option),
       option.getAttribute('aria-setsize') || '',
       option.getAttribute('aria-posinset') || ''
     ].join('\u0000'));
@@ -231,18 +245,17 @@
 
   // 600ms 稳定只能说明渲染已静止，不能单独证明目录完整；完整性由 checkStructure 和总数标记判断。
   async function settledMenu(target, toggle) {
-    const deadline = Date.now() + MENU_TIMEOUT;
-    let previous = null;
-    for (;;) {
+    const dialog = dialogFor(toggle);
+    if (!dialog) fail('menu_unknown', '列表菜单已关闭');
+    await waitFor(() => {
       assertPage(target);
-      const dialog = dialogFor(toggle);
-      if (!dialog) fail('menu_unknown', '列表菜单已关闭');
-      const current = signature(dialog);
-      if (current === previous && !busy(dialog)) return dialog;
-      previous = current;
-      if (Date.now() >= deadline) fail('menu_unknown', '列表菜单未加载完成');
-      await pause(SETTLE_MS);
-    }
+      if (dialogFor(toggle) !== dialog) fail('menu_unknown', '列表菜单已变化');
+      if (dialog.querySelector(SELECT.alert)) fail('menu_unknown', '列表菜单显示错误');
+      return busy(dialog) ? null : signature(dialog);
+    }, MENU_TIMEOUT, 'menu_unknown', '列表菜单未加载完成', SETTLE_MS, dialog);
+    // 只监听菜单内部变化；整块菜单被换掉时，旧节点不能作为当前结果。
+    if (dialogFor(toggle) !== dialog) fail('menu_unknown', '列表菜单已变化');
+    return dialog;
   }
 
   function nameOf(option) {
@@ -564,12 +577,10 @@
       if (dialogFor(session.toggle) !== session.dialog) fail('unconfirmed', '列表菜单在保存前变化');
       pressEscape(selected);
       await waitMenuClosed(target, session.toggle);
-      if (change.type === 'add') {
-        await waitStarred(target, true);
-      } else {
-        await waitStarred(target, expected.starred);
-      }
-      return { submitted: true };
+      // 菜单关闭后 GitHub 已开始保存。首次 Star 的状态变化与提交缓冲可同时等待。
+      const closedAt = performance.now();
+      await waitStarred(target, change.type === 'add' || expected.starred);
+      return { submitted: true, starWaitMs: performance.now() - closedAt };
     }
 
     if (change.type === 'create') {
@@ -602,7 +613,8 @@
     if (!finalState || finalState.toggle !== state.toggle || finalId !== state.repoId || finalState.starred !== state.starred) {
       fail('page_changed', '仓库在读取过程中变化');
     }
-    const details = repositoryDetails(finalState.starred);
+    // 写前、写后只核对收藏状态，不重复遍历 README 和主题。
+    const details = request.stateOnly ? { starred: finalState.starred } : repositoryDetails(finalState.starred);
     session = {
       repo, login, repoId: finalId, accountId: actor || 'github:' + login,
       toggle: finalState.toggle, dialog,

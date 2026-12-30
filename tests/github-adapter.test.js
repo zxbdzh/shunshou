@@ -47,6 +47,8 @@ function harness(options = {}) {
     writeDocuments: [],
     writes: [],
     writesLive: [],
+    delays: [],
+    readArgs: [],
     reloads: 0,
     sourceCalls: 0,
     took: false,
@@ -110,9 +112,10 @@ function harness(options = {}) {
         state.writeDocuments.push(target.documentIds[0]);
         if (options.onWrite) options.onWrite(state, tabs);
         if (options.writeFails) throw new Error('原生写入失败');
-        return [{ result: { submitted: true } }];
+        return [{ result: { submitted: true, starWaitMs: options.starWaitMs } }];
       }
       state.readDocuments.push(target.documentIds[0]);
+      state.readArgs.push(args[0]);
       const next = state.reads.shift();
       if (!next) throw new Error('测试没有准备下一次页面回读');
       return [{ result: options.onRead ? options.onRead(next, state) : next }];
@@ -126,6 +129,10 @@ function harness(options = {}) {
     URL,
     AbortController,
     setTimeout(callback, ms) {
+      if (options.captureDelay) {
+        state.delays.push(ms);
+        return setTimeout(callback, 0);
+      }
       if (ms === 200 && options.holdPoll) {
         pollScheduled();
         return 'held-tab-poll';
@@ -188,6 +195,22 @@ test('GitHub 来源读取使用独立隐藏标签并核对来源账号', async (
   assert.equal(h.sourceCalls, 2);
   assert.deepEqual(h.removed, [10]);
   assert.equal(h.readers.size, 0);
+});
+
+test('首次 Star 已等过的时间抵扣保存缓冲，仍在新文档回读且不重复收集 README', async () => {
+  for (const [starWaitMs, expectedDelay] of [[350, [450]], [1100, []], [undefined, [800]]]) {
+    const h = harness({ captureDelay: true, starWaitMs,
+      reads: [snapshot({ starred: false }), snapshot({ starred: true, membershipIds: ['11'] })] });
+    const stages = [];
+    const context = { ...h.context(), report: stage => stages.push(stage) };
+    await h.adapter.mutate(context, snapshot({ starred: false }), { type: 'add', id: '11' }, async () => {});
+    assert.deepEqual(h.delays, expectedDelay);
+    assert.deepEqual(h.readDocuments, ['doc-1', 'doc-2']);
+    assert.equal(h.writesLive.length, 1);
+    assert.equal(h.reloads, 1);
+    assert.deepEqual(h.readArgs.map(arg => arg.stateOnly), [true, true]);
+    assert.deepEqual(stages, ['saving', 'verifying']);
+  }
 });
 
 test('仅地址提交时不注入，加载完成事件立即唤醒读取', async () => {

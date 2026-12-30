@@ -304,7 +304,7 @@
         !sameIds(fresh.membershipIds, before.membershipIds)) throw stale();
   }
 
-  async function mutate({ sender, message, readers, active, signal, ensureEnabled }, before, action, beforeWrite, validateFresh) {
+  async function mutate({ sender, message, readers, active, signal, ensureEnabled, report }, before, action, beforeWrite, validateFresh) {
     const { repo, login } = message;
     const sourcePage = isGitHubSource(sender);
     if (sourcePage ? !validate(sender.url, repo, login) : !validTarget(repo, login)) {
@@ -333,7 +333,8 @@
       if (!await page.owned() || !active() || signal.aborted) throw failure('aborted', '请求已取消');
       const cancelled = new Promise((_, reject) =>
         signal.addEventListener('abort', () => reject(failure('aborted', '请求已取消')), { once: true }));
-      const fresh = await Promise.race([cancelled, page.call('read', { repo, login })]);
+      const stateRequest = { repo, login, stateOnly: true };
+      const fresh = await Promise.race([cancelled, page.call('read', stateRequest)]);
       if (history) {
         checkedBefore(fresh, repo, login);
         if (!/^[1-9]\d*$/.test(fresh.account.id)) throw failure('identity_unknown', '缺少账号编号');
@@ -362,6 +363,7 @@
         throw failure('not_submitted', '写入前来源、后台权限或临时页已失效');
       }
       // 待核对记录保存后，来源页关闭、面板取消或权限撤回都不再中止本次核验。
+      report?.('saving');
       const submitted = await page.call('write', {
         repo, login, action: change,
         expected: {
@@ -372,9 +374,13 @@
         }
       });
       if (submitted?.submitted !== true) throw failure('uncertain', '原生写入未确认');
-      // 原生提交已受理，留出请求发出的时间，立即重载会中断可能仍在提交的请求。
-      await new Promise(resolve => setTimeout(resolve, WRITE_SETTLE_MS));
-      return await page.reloadAndRead({ repo, login }, fresh.account.id);
+      // 保留菜单关闭后至少 800ms 的缓冲，不能在原生保存尚未启动时重载。
+      const elapsed = change.type === 'add' && !fresh.details.starred && Number.isFinite(submitted.starWaitMs)
+        ? Math.max(0, submitted.starWaitMs) : 0;
+      const remaining = WRITE_SETTLE_MS - elapsed;
+      if (remaining > 0) await new Promise(resolve => setTimeout(resolve, remaining));
+      report?.('verifying');
+      return await page.reloadAndRead(stateRequest, fresh.account.id);
     } finally {
       await page.closeIfOwned();
       page.release();
