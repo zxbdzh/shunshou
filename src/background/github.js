@@ -160,6 +160,13 @@
       const token = BAF.githubCatalog.generation;
       context.rememberCatalog = fresh => BAF.githubCatalog.remember(fresh, token).catch(() => {});
     }
+    // 进度只回给发起保存的文档，面板关闭或消息送达失败都不能中断写后核对。
+    context.report = stage => {
+      if (!active()) return;
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'github:saveProgress', requestId: job.requestId,
+        accountId: snapshot.account.id, repo: snapshot.item.title, stage },
+        { documentId: job.documentId }).catch(() => {});
+    };
     const response = await BAF.githubOperations.run(context, snapshot, action);
     const record = response.record;
     job.operationId = record?.id;

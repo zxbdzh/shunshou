@@ -9,6 +9,7 @@ function extension(shared = {}) {
   const state = { storage: shared.storage || {}, session: shared.session || {}, granted: true,
     opened: [], closed: [], calls: [], sourceOK: true, now: shared.now || 0 };
   state.previews = [];
+  state.progress = [];
   const event = () => {
     const listeners = new Set();
     return { addListener: f => listeners.add(f), removeListener: f => listeners.delete(f),
@@ -27,6 +28,7 @@ function extension(shared = {}) {
     async query() { return [source.tab]; },
     async sendMessage(id, message, options) {
       if (message.type === 'github:catalog') state.previews.push(structuredClone({ id, message, options }));
+      else if (message.type === 'github:saveProgress') state.progress.push(structuredClone({ id, message, options }));
       else state.calls.push(message.type);
     },
     async get() { return state.tab; },
@@ -250,6 +252,10 @@ test('端到端模拟授权、推荐、写前落盘、新文档核对、历史�
   assert.equal(s.version, 2);
   assert.equal(s.opened.length, 4);
   assert.deepEqual(s.calls, ['recommend', 'add', 'remove']);
+  assert.deepEqual(s.progress, ['saving', 'verifying'].map(stage => ({
+    id: 1, options: { documentId: 'source' },
+    message: { type: 'github:saveProgress', requestId: 'req', repo: 'demo/project', accountId: '5', stage }
+  })));
   assert.equal(s.opened.length, s.closed.length);
 });
 test('第三方平台只注册来源、入口和读取即可复用后台授权和分派', async () => {

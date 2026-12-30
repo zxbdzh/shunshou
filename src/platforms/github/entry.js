@@ -363,12 +363,13 @@
   }
 
   function onMessage(message) {
-    if (message?.type === 'github:catalog') {
+    if (message?.type === 'github:catalog' || message?.type === 'github:saveProgress') {
       const request = pending.get(message.requestId);
       if (!request || current?.requestId !== message.requestId || request.repo !== message.repo ||
           request.login !== readLogin() || !request.actor || request.actor !== message.accountId ||
           actorId() !== request.actor || !request.record.element.isConnected) return;
-      current.preview(message, request.login);
+      if (message.type === 'github:catalog') current.preview(message, request.login);
+      else current.progress(message.stage);
     }
     if (message?.type === 'platform:disable' && (!message.platform || message.platform === 'github')) release();
   }

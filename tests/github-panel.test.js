@@ -228,6 +228,32 @@ test('新建提交带 create 载荷，默认公开', async () => {
   assert.ok(buttonByText(ctx.body(), '重新读取'));
 });
 
+test('保存时底栏展示真实阶段，迟到进度不回退、不能重发或盖过结果', async () => {
+  let respond;
+  const ctx = setup({ 'github:save': () => new Promise(resolve => { respond = resolve; }) });
+  ctx.panel.show(snapshot());
+  findAll(ctx.body(), node => node.tagName === 'LI')[1].dispatch('click', { isTrusted: true });
+  const submit = buttonByText(ctx.dock(), 'Star 并加入');
+  submit.dispatch('click', { isTrusted: true });
+  await flush();
+  assert.match(textOf(ctx.dock()), /1\/3.*核对收藏位置/);
+  const updates = ctx.calls.update;
+  ctx.panel.progress('saving');
+  assert.match(textOf(ctx.dock()), /2\/3.*保存到 GitHub/);
+  ctx.panel.progress('verifying');
+  ctx.panel.progress('saving');
+  submit.dispatch('click', { isTrusted: true });
+  assert.match(textOf(ctx.dock()), /3\/3.*核对保存结果/);
+  assert.equal(ctx.calls.update, updates);
+  assert.equal(ctx.sent.length, 1);
+  respond({ ok: true, record: { id: 'op', title: '开发工具', status: 'saved' } });
+  await flush();
+  ctx.panel.progress('saving');
+  assert.match(ctx.text(), /已加入「开发工具」/);
+  assert.match(ctx.text(), /已 Star/);
+  assert.doesNotMatch(ctx.text(), /正在保存|未 Star/);
+});
+
 test('待核对只能核对，不提供重试写入', async () => {
   const ctx = setup({ 'github:save': { ok: false, code: 'pending', error: '结果待核对', record: { id: 'op-2', repo: 'octo/demo', title: '开发工具', at: 1, status: 'pending', canRemove: false } } });
   ctx.panel.show(snapshot());

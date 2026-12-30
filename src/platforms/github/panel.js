@@ -56,6 +56,7 @@
 .baf-gh-dock .baf-gh-actions { margin: 0; }
 .baf-gh-dock .baf-gh-msg { margin: 2px 8px 8px; }
 .baf-gh-dock .baf-gh-btn.is-primary { width: 100%; }
+.baf-gh-dock .baf-gh-progress { width: 100%; justify-content: center; min-height: 32px; margin: 0; color: var(--ink); }
 .baf-gh-dock .baf-gh-btn.is-toggle { width: 100%; color: var(--muted); }
 .baf-gh-actions { display: flex; flex-wrap: wrap; gap: 8px; margin: 10px 9px 4px; }
 .baf-gh-btn {
@@ -183,7 +184,7 @@
       const scroll = root.scrollTop;
       // 末行滚入视口后下方还有列表留白。核对结果增高底栏时继续贴底，防止裁掉末行。
       const atEnd = scroll > 0 && root.scrollHeight - root.clientHeight - scroll <= 16;
-      api.update({});
+      api.update({ note: state.busy || state.phase === 'result' ? '' : NOTE });
       if (state.phase === 'ready' || state.preview) root.scrollTop = atEnd ? root.scrollHeight : scroll;
       // 推荐返回时不要丢弃正在键入的新名称或搜索光标；新建输入框在底栏里，root 里找不到。
       if (field && (state.phase === 'ready' || state.preview) && !state.busy) {
@@ -232,7 +233,7 @@
       state.busy = true;
       state.phase = 'ready';
       state.notice = '';
-      state.message = '正在提交…';
+      state.message = '';
       render();
       send({ type: 'github:save', requestId, ...payload }).then(applyResponse);
     }
@@ -364,7 +365,7 @@
         notice.hidden = !state.notice;
         notice.textContent = state.notice;
         const payload = targetPayload();
-        submit.textContent = state.busy ? '正在提交…' : submitLabel();
+        submit.textContent = submitLabel();
         submit.disabled = state.busy || !payload;
         // 没有目标时不显示禁用按钮，首屏底栏只留「新建列表」。
         submit.hidden = !payload && !state.busy;
@@ -551,9 +552,14 @@
           identity.append(icon('account'), el('span', '', account.name));
           fields.append(identity);
         }
-        const star = el('span', starred() ? 'marked' : '');
-        star.append(icon('star'), el('span', '', starred() ? '已 Star' : '未 Star'));
-        fields.append(star);
+        // 提交后原快照可能已过期，只在回读确认后显示新的 Star 状态。
+        const confirmed = ['saved', 'removed', 'partial'].includes(state.result?.status);
+        if (confirmed || (state.phase !== 'result' && !state.busy)) {
+          const marked = confirmed || starred();
+          const star = el('span', marked ? 'marked' : '');
+          star.append(icon('star'), el('span', '', marked ? '已 Star' : '未 Star'));
+          fields.append(star);
+        }
       }
       fields.hidden = !state.snapshot;
       ready.hidden = state.phase !== 'ready' && !state.preview;
@@ -589,10 +595,26 @@
         renderReco();
         refreshList();
         syncControls();
+        if (state.busy) {
+          msg.className = 'baf-snap-message baf-gh-progress';
+          msg.hidden = false;
+          msg.textContent = '1/3　正在核对收藏位置…';
+          actions.replaceChildren(msg);
+        }
       }
       if (state.phase === 'result') renderResult();
 
-      return { refreshList, syncControls, renderReco };
+      // 更新底栏即可，保留列表位置，不重复触发展开动效或播报迟到的状态。
+      let verifying = false;
+      function progress(stage) {
+        if (closed || !state.busy || state.phase !== 'ready' || verifying) return;
+        if (stage === 'saving') msg.textContent = '2/3　正在保存到 GitHub…';
+        if (stage === 'verifying') {
+          verifying = true;
+          msg.textContent = '3/3　正在核对保存结果…';
+        }
+      }
+      return { refreshList, syncControls, renderReco, progress };
     }
 
     api = BAF.snapshotPanel.open({
@@ -614,6 +636,7 @@
     });
 
     return {
+      progress(stage) { ui?.progress(stage); },
       clearPreview() {
         if (closed || !state.preview) return;
         state.preview = null;
