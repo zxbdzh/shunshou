@@ -167,28 +167,28 @@
     return starred;
   }
 
-  function action(target) {
+  function action(target, headerOnly = false) {
     const toggles = [...document.querySelectorAll(SELECT.toggle)];
     if (toggles.length > 1) fail('action_unknown', '仓库操作区不唯一');
     if (document.readyState === 'loading') return null;
     const toggle = toggles[0];
-    if (!toggle || toggle.isConnected !== true) return null;
-    // 初始 HTML 也可能有 data-loading=false，它只能排除仍在加载的按钮。
-    if (toggle.getAttribute('data-loading') !== 'false') return null;
+    // 补证不触碰下拉按钮，不等待它完成加载；实际菜单操作仍要求可用。
+    if (!headerOnly && (!toggle?.isConnected || toggle.getAttribute('data-loading') !== 'false')) return null;
     const stars = [...document.querySelectorAll(SELECT.star)];
     if (stars.length > 1) fail('action_unknown', '仓库星标按钮不唯一');
     const star = stars[0];
     if (!star || star.isConnected !== true) return null;
+    if (headerOnly && (star.getAttribute('aria-busy') === 'true' || star.getAttribute('data-loading') === 'true')) return null;
     return { toggle, starred: starredOf(star, target.repo) };
   }
 
-  function ready(target) {
+  function ready(target, headerOnly) {
     return waitFor(() => {
       assertHidden();
-      // 实测 interactive 和 DOMContentLoaded 时下拉事件可能还未绑定，过早的唯一一次点击会丢失。
-      if (document.readyState !== 'complete') return null;
+      // 只读仓库头可在 HTML 解析后开始，操作下拉仍要等事件绑定完成。
+      if (document.readyState !== 'complete' && !(headerOnly && document.readyState === 'interactive')) return null;
       const repoId = assertPage(target);
-      const state = action(target);
+      const state = action(target, headerOnly);
       return state && { repoId, ...state };
     }, PAGE_TIMEOUT, 'page_not_ready', '仓库页操作区未就绪');
   }
@@ -600,10 +600,23 @@
     const login = request?.login;
     if (typeof repo !== 'string' || !REPO.test(repo) || /(^|\/)\.{1,2}$/.test(repo)) fail('bad_input', '仓库标识不合法');
     if (typeof login !== 'string' || !LOGIN.test(login)) fail('bad_input', '账号标识不合法');
+    const headerOnly = request.headerOnly === true;
     const target = { repo, login };
-
-    const state = await ready(target);
+    if (headerOnly) {
+      if (!/^[1-9]\d*$/.test(request.itemId) || !/^[1-9]\d*$/.test(request.accountId)) fail('identity_unknown', '缺少核对编号');
+      target.itemId = request.itemId;
+      target.accountId = request.accountId;
+    }
+    const state = await ready(target, headerOnly);
     const actor = meta('octolytics-actor-id');
+    if (headerOnly) {
+      // 不点菜单，不给写入建立会话。只返回新文档给出的证据。
+      if (assertPage(target) !== state.repoId || action(target, true)?.starred !== state.starred) {
+        fail('page_changed', '读取期间仓库状态已变化');
+      }
+      return { account: { id: actor, name: login }, item: { id: state.repoId, title: repo, kind: 'repository' },
+        details: { starred: state.starred } };
+    }
     await openMenu(target, state);
     const dialog = await settledMenu(target, state.toggle);
     const snapshot = lists(dialog);

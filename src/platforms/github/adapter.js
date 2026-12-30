@@ -109,7 +109,7 @@
       tabs.onUpdated?.addListener(updated);
     }
 
-    async function ready(active, signal, previous = null) {
+    async function ready(active, signal, previous = null, headerOnly = false) {
       const error = previous ? failure('uncertain', '核对页面未出现自有的新文档') : failure('page_not_ready', '后台仓库页未就绪');
       const deadline = Date.now() + (previous ? RELOAD_TIMEOUT : PAGE_TIMEOUT);
       for (;;) {
@@ -117,10 +117,11 @@
         const value = await current();
         if (!value || !active() || signal?.aborted || touched || value.active || value.windowId !== windowId ||
             (value.pendingUrl && value.pendingUrl !== url) || Date.now() >= deadline) throw error;
-        if (value.url === url && value.status === 'complete') {
+        if (value.url === url && (value.status === 'complete' ||
+            (headerOnly && value.status === 'loading' && !value.pendingUrl))) {
           let pinned;
           try {
-            // 隐藏页在解析阶段就可能显示可点按钮，等标签加载完成后再注入，避免丢掉唯一一次点击。
+            // 提前注入仅用于读仓库头；所有需要点击菜单的路径仍等标签加载完成。
             const [injected] = await chrome.scripting.executeScript({
               target: { tabId: tab.id }, files: ['src/platforms/github/repository.js'], injectImmediately: true
             });
@@ -155,6 +156,7 @@
       if (name === 'write' && touched) throw failure('not_submitted', '临时页已被接管');
       const [result] = await chrome.scripting.executeScript({
         target: { tabId: tab.id, documentIds: [documentId] },
+        injectImmediately: request.headerOnly === true,
         func: name === 'write' ? writeInPage : readInPage,
         args: [request]
       });
@@ -178,18 +180,20 @@
       return snapshot;
     }
 
+    async function sameDocument() {
+      // 即使地址相同也要检查文档，用户接管或刷新后的证据不可用，也不能关闭新文档。
+      const [same] = await chrome.scripting.executeScript({
+        target: { tabId: tab.id, documentIds: [documentId] },
+        injectImmediately: true,
+        func: () => document.hidden && !document.hasFocus()
+      });
+      if (!same?.result) touched = true;
+      return !touched;
+    }
+
     async function closeIfOwned() {
       try {
-        if (!await owned()) return;
-        if (documentId) {
-          // 即使地址相同也要检查文档，用户接管、刷新或移走的标签不得关闭。
-          const [same] = await chrome.scripting.executeScript({
-            target: { tabId: tab.id, documentIds: [documentId] },
-            injectImmediately: true,
-            func: () => document.hidden && !document.hasFocus()
-          });
-          if (!same?.result) touched = true;
-        }
+        if (!await owned() || (documentId && !await sameDocument())) return;
         if (!touched && await owned()) await tabs.remove(tab.id);
       } catch {
         // 标签已被关闭或权限已撤回，无法证明归属时停止操作。
@@ -203,25 +207,27 @@
       tabs.onUpdated?.removeListener?.(updated);
     }
 
-    return { start, ready, call, reloadAndRead, closeIfOwned, release, owned };
+    return { start, ready, call, reloadAndRead, closeIfOwned, release, owned, sameDocument };
   }
 
-  async function readSnapshot({ sender, message, readers, active, signal, onSource }) {
+  async function readSnapshot({ sender, message, readers, active, signal, onSource }, header = null) {
     const { repo, login } = message;
     const sourcePage = isGitHubSource(sender);
     if (sourcePage ? !validate(sender.url, repo, login) : !validTarget(repo, login)) throw new Error();
     const accountId = sourcePage ? await checkSource(sender, login) : null;
+    if (header && accountId !== header.accountId) throw failure('stale', '来源账号已变化');
     if (accountId !== null) await onSource?.(accountId);
     if (!active()) return;
     const page = hiddenPage(sender, repo, readers);
     try {
       await page.start();
-      await page.ready(active, signal);
+      await page.ready(active, signal, null, !!header);
       if (!await page.owned() || !active() || signal.aborted) throw new Error();
       // 取消时尽快回收自有标签；固定文档，跳转后不能把读取交给新页面。
       const cancelled = new Promise((_, reject) =>
         signal.addEventListener('abort', () => reject(new Error()), { once: true }));
-      const snapshot = await Promise.race([cancelled, page.call('read', { repo, login })]);
+      const request = header ? { repo, login, headerOnly: true, itemId: header.itemId, accountId } : { repo, login };
+      const snapshot = await Promise.race([cancelled, page.call('read', request)]);
       if (snapshot?.account?.name !== login) throw failure('account_mismatch', '仓库页账号不一致');
       if (!active() || !await page.owned() ||
           snapshot.item?.title !== repo || typeof snapshot.details?.starred !== 'boolean') throw new Error();
@@ -229,6 +235,7 @@
           (snapshot.account.id !== accountId || await checkSource(sender, login) !== accountId)) {
         throw failure('account_mismatch', '账号已变化');
       }
+      if (header && (!await page.sameDocument() || !active() || signal.aborted)) throw failure('stale', '核对页面已变化');
       return snapshot;
     } finally {
       await page.closeIfOwned();
@@ -318,6 +325,17 @@
     return response?.result;
   }
 
+  // 只合并此次读取的列表和独立新文档的仓库信息；不以表单成功或缓存代替核验。
+  async function completeFormSnapshot(context, request, partial) {
+    if (!partial?.needsHeader) return partial;
+    if (!await context.ensureEnabled()) throw failure('stale', '授权已失效');
+    const header = await readSnapshot(context, request);
+    if (header?.account?.id !== request.accountId || header.item?.id !== request.itemId ||
+        header.details?.starred !== true || !await context.ensureEnabled()) throw failure('stale', '仓库或授权已变化');
+    return { platform: 'github', complete: true, account: header.account, item: header.item,
+      details: header.details, collections: partial.collections, membershipIds: partial.membershipIds };
+  }
+
   async function submitForm(context, original, action, beforeWrite, validateFresh) {
     const { sender, message: { repo, login }, active, signal, ensureEnabled, report } = context;
     const request = { href: sender.url, repo, login, itemId: original.item.id, accountId: original.account.id };
@@ -329,10 +347,11 @@
     }
     if (prepared == null) return null;
     if (prepared.stale) throw failure('stale', '仓库或账号已变化，请重新读取');
-    const { ticket, fresh } = prepared;
+    const { ticket } = prepared;
     if (!ticket || typeof ticket !== 'string') throw failure('stale', '表单未就绪');
     let dispatched = false;
     try {
+      const fresh = await completeFormSnapshot(context, request, prepared.fresh);
       checkedBefore(fresh, repo, login);
       if (!fresh.details.starred || original.item.title !== repo || original.account.name !== login) {
         throw failure('stale', '仓库或 Star 状态已变化');
@@ -365,7 +384,11 @@
       if (!allowed || !active() || signal.aborted) throw failure('not_submitted', '提交前状态或授权已失效');
       report?.('saving');
       dispatched = true;
-      const receipt = await formStep(sender, 'commit', { ticket, change });
+      const payload = { ticket, change };
+      if (prepared.fresh.needsHeader) {
+        payload.header = { accountId: fresh.account.id, itemId: fresh.item.id, starred: fresh.details.starred };
+      }
+      const receipt = await formStep(sender, 'commit', payload);
       if (receipt?.notSubmitted === true) throw failure('not_submitted', '提交前文档或表单已失效');
       if (receipt?.submitted !== true) throw failure('uncertain', '表单保存结果待核对');
 
@@ -373,7 +396,8 @@
       let after = await formStep(sender, 'verify', request).catch(() => null);
       // 明确冲突保留待核对。仅回读不可用时补查一次，不能再次提交。
       if (after?.stale) throw failure('uncertain', '保存后账号、仓库或 Star 状态已变化');
-      if (!after && await ensureEnabled()) after = await readSnapshot(context);
+      if (after) after = await completeFormSnapshot(context, request, after);
+      else if (await ensureEnabled()) after = await readSnapshot(context);
       checkedBefore(after, repo, login);
       if (!sameCollections(after.collections, fresh.collections)) throw failure('uncertain', '保存后列表目录有变化');
       return after;

@@ -80,6 +80,7 @@ function fixture(options = {}) {
         return { status: 403 };
       }
       if (options.slow) state.now = 5200;
+      if (options.repoRedirect && path === '/demo/project') return { type: 'opaqueredirect', status: 0 };
       if (options.redirect && path.endsWith('/lists')) return { type: 'opaqueredirect', status: 0 };
       return {
         url, status: 200, headers: { get: () => opts.headers.Accept },
@@ -126,6 +127,40 @@ test('仓库不符、私库、换号、Star 变化、表单指向异常、列表
     const { api, state } = fixture(options);
     assert.ok(!(await api.prepare(request))?.ticket);
     assert.equal(state.writes.length, 0);
+  }
+});
+
+test('首页跳转后保留本轮列表数据，但不冒充已核实的完整快照', async () => {
+  const { api, state } = fixture({ repoRedirect: true });
+  const prepared = await api.prepare(request);
+  assert.ok(prepared?.ticket);
+  assert.equal(prepared.fresh.needsHeader, true);
+  assert.equal(prepared.fresh.complete, undefined);
+  assert.equal(prepared.fresh.details, undefined);
+  assert.deepEqual([...prepared.fresh.membershipIds], ['list-11']);
+  assert.doesNotMatch(JSON.stringify(prepared), /page-only/);
+  assert.equal((await api.commit({ ticket: prepared.ticket, change })).notSubmitted, true);
+  state.members = ['11', '12'];
+  const after = await api.verify(request);
+  assert.equal(after.needsHeader, true);
+  assert.equal(after.complete, undefined);
+  assert.deepEqual([...after.membershipIds], ['list-11', 'list-12']);
+  assert.equal(state.writes.length, 0);
+  assert.equal((await fixture({ repoRedirect: true, owner: 'other' }).api.prepare(request)).stale, true);
+  assert.equal(await fixture({ repoRedirect: true, disabled: true }).api.prepare(request), null);
+  assert.equal((await fixture({ repoRedirect: true, redirect: true }).api.prepare(request)).stale, true);
+});
+
+test('补查的账号、仓库和 Star 全部匹配才会提交，拒绝也消费票据', async () => {
+  const proof = { accountId: request.accountId, itemId: request.itemId, starred: true };
+  for (const patch of [{ accountId: '9' }, { itemId: '99' }, { starred: false }, {}]) {
+    const { api, state } = fixture({ repoRedirect: true });
+    const { ticket } = await api.prepare(request);
+    await api.recheck(ticket);
+    const result = await api.commit({ ticket, change, header: { ...proof, ...patch } });
+    assert.equal(result.submitted === true, !Object.keys(patch).length);
+    assert.equal((await api.commit({ ticket, change, header: proof })).notSubmitted, true);
+    assert.equal(state.writes.length, Object.keys(patch).length ? 0 : 1);
   }
 });
 

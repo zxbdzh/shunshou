@@ -717,6 +717,40 @@ test('data-loading 未变成 false 时不点击', async () => {
   }
 });
 
+test('只补仓库信息时解析完成即可读取，不开菜单、不提取正文、不建立写入会话', async () => {
+  const page = setup({ readyState: 'loading', starred: true, autoMenu: false, loading: 'true' });
+  const request = { repo: REPO, login: LOGIN, headerOnly: true, itemId: '1296269', accountId: '7' };
+  const reading = page.read(request);
+  await page.clock.advance(50);
+  page.setReadyState('interactive');
+  const { value, error } = await settle(page, reading);
+  assert.equal(error, undefined);
+  assert.equal(value.account.id, '7');
+  assert.equal(value.item.id, request.itemId);
+  assert.deepEqual({ ...value.details }, { starred: true });
+  assert.notEqual(value.complete, true);
+  assert.equal(value.collections, undefined);
+  assert.deepEqual(page.clicked, []);
+  const write = await runWrite(page, { ...request, action: { type: 'add', id: 'list-1' },
+    expected: { starred: true, collections: [{ id: 'list-1', title: '目标' }], membershipIds: [] } });
+  assert.equal(write.error?.code, 'page_changed');
+  assert.deepEqual(page.clicked, []);
+});
+
+test('只补仓库信息同样拒绝换号、错仓、非公开与中途接管', async () => {
+  const request = { repo: REPO, login: LOGIN, headerOnly: true, itemId: '1296269', accountId: '7' };
+  for (const config of [{ actor: '8' }, { repoId: '456' }, { isPublic: 'false' }, { hidden: false }]) {
+    const page = setup({ ...config, starred: true, readyState: 'interactive' });
+    const { error } = await run(page, request);
+    assert.ok(['page_changed', 'not_public', 'not_hidden'].includes(error?.code), JSON.stringify(config));
+    assert.deepEqual(page.clicked, []);
+  }
+  const page = setup({ starred: true, readyState: 'loading' });
+  const reading = page.read(request);
+  page.setVisible();
+  assert.equal((await settle(page, reading)).error?.code, 'not_hidden');
+});
+
 test('服务端 HTML 提前给出 data-loading=false 时，加载完成前不能消耗下拉点击', async () => {
   const page = setup({ readyState: 'interactive', loading: 'false',
     lists: [{ id: '11', name: '工具', selected: false }] });

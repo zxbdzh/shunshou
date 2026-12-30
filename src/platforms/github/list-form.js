@@ -109,8 +109,12 @@
       readData(request)
     ]);
     if (repo.reason?.stale || data.reason?.stale || !sameSource(request)) return { stale: true };
-    if (repo.status === 'rejected' || data.status === 'rejected') return null;
-    return data.value;
+    if (data.status === 'rejected' || !data.value) return null;
+    if (repo.status === 'fulfilled') return data.value;
+    // 本轮列表仍有效，但不能用列表或旧页面推断账号、公开性和 Star。
+    const { collections, membershipIds } = data.value.fresh || data.value;
+    const partial = { needsHeader: true, collections, membershipIds };
+    return data.value.fresh ? { body: data.value.body, fresh: partial } : partial;
   }
 
   async function prepare(request) {
@@ -132,10 +136,13 @@
     if (pending?.ticket === ticket) pending = undefined;
   }
 
-  async function commit({ ticket, change }) {
+  async function commit({ ticket, change, header }) {
     if (!pending || pending.ticket !== ticket) return { notSubmitted: true };
     const { request, body, fresh, expires } = pending;
     discard(ticket);
+    // 列表片段不授予提交权，仓库文档缺失时还要匹配后台在新文档核实的结果。
+    if (fresh.needsHeader && (header?.accountId !== request.accountId || header.itemId !== request.itemId ||
+        header.starred !== true)) return { notSubmitted: true };
     const ids = new Set(fresh.membershipIds);
     if (performance.now() >= expires || !sameSource(request) || !['add', 'remove'].includes(change?.type) ||
         !fresh.collections.some(c => c.id === change.id) || ids.has(change.id) !== (change.type === 'remove')) {

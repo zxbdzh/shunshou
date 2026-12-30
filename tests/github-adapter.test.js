@@ -68,6 +68,8 @@ function harness(options = {}) {
     onUpdated: event(),
     async create(createOptions) {
       state.opened.push(createOptions);
+      state.closed = false;
+      state.documentId = null;
       state.tab = { id: 10, windowId: createOptions.windowId,
         url: options.pending ? 'about:blank' : createOptions.url,
         pendingUrl: options.pending ? createOptions.url : undefined,
@@ -109,7 +111,13 @@ function harness(options = {}) {
         return [{ result: options.sourceOK === false ? null : state.account }];
       }
       if (state.took) return [{ result: false }];
-      if (!args) return [{ result: true }];
+      if (!args) return [{ result: target.documentIds[0] === state.documentId }];
+      if (args[0]?.headerOnly) {
+        assert.equal(injectImmediately, true);
+        assert.equal(target.documentIds[0], state.documentId);
+        state.readArgs.push(args[0]);
+        return [{ result: options.header(state) }];
+      }
       assert.equal(state.tab.status, 'complete');
       if (func?.name === 'writeInPage') {
         state.writesLive.push(args[0]);
@@ -294,6 +302,73 @@ test('未 Star、新建列表和独立历史页仍走原生菜单', async () => 
     assert.deepEqual(steps, [], kind);
     assert.equal(h.writesLive.length, 1);
     assert.equal(h.reloads, 1);
+  }
+});
+
+test('只补仓库信息：追加和结果面板移出复用本轮列表，写前写后各用新文档，不点菜单', async () => {
+  const collections = [{ id: 'list-11', title: '原分类' }, { id: 'list-12', title: '目标' }];
+  const original = snapshot({ starred: true, collections, membershipIds: ['list-11'] });
+  for (const type of ['add', 'remove']) {
+    const remove = type === 'remove';
+    const before = remove ? { ...original, membershipIds: ['list-11', 'list-12'] } : original;
+    const finalIds = remove ? ['list-11'] : ['list-11', 'list-12'];
+    const partial = membershipIds => ({ needsHeader: true, collections, membershipIds });
+    const stages = [];
+    const h = harness({ loading: true, header: state => {
+      stages.push(state.documentId);
+      return { account: before.account, item: before.item, details: { starred: true } };
+    }, form: async (step, payload) => {
+      stages.push(step);
+      if (step === 'prepare') return { ticket: 'once', fresh: partial(before.membershipIds) };
+      if (step === 'recheck') return before;
+      if (step === 'commit') {
+        assert.deepEqual({ ...payload.header }, { accountId: '5', itemId: original.item.id, starred: true });
+        return { submitted: true };
+      }
+      if (step === 'verify') return partial(finalIds);
+    } });
+    let validations = 0;
+    const check = remove ? fresh => { assert.deepEqual([...fresh.membershipIds], before.membershipIds); validations++; } : undefined;
+    const result = await h.adapter.mutate({ ...h.context(), panelSnapshot: original }, remove ? null : before,
+      { type, id: 'list-12' }, async () => { stages.push('persist'); }, check);
+    assert.equal(validations, remove ? 2 : 0);
+    assert.deepEqual(stages, ['prepare', 'doc-1', 'persist', 'recheck', 'commit', 'verify', 'doc-2']);
+    assert.deepEqual([...result.membershipIds], finalIds);
+    assert.equal(result.complete, true);
+    assert.equal(h.readArgs.every(x => x.headerOnly && x.itemId === before.item.id && x.accountId === '5'), true);
+    assert.deepEqual(h.injections.map(x => x.status), ['loading', 'loading']);
+    assert.equal(h.writesLive.length + h.reloads + h.readers.size, 0);
+    assert.equal(h.removed.length, 2);
+  }
+});
+
+test('只补仓库信息失败时不接受旧证据，不补写也不关闭被接管的标签', async () => {
+  const collections = [{ id: 'list-11', title: '目标' }];
+  const before = snapshot({ starred: true, collections });
+  const partial = { needsHeader: true, collections, membershipIds: [] };
+  for (const mode of ['account', 'repo', 'star', 'taken', 'replaced', 'aborted', 'revoked', 'after']) {
+    const steps = [];
+    const h = harness({ header: state => {
+      if (mode === 'taken') state.activateTab();
+      if (mode === 'replaced') state.documentId = 'another-document';
+      if (mode === 'aborted') state.abort();
+      if (mode === 'revoked') state.allowWrite = false;
+      return { account: { ...before.account, id: mode === 'account' ? '6' : '5' },
+        item: { ...before.item, id: mode === 'repo' ? '55' : before.item.id },
+        details: { starred: !['star', 'after'].includes(mode) } };
+    }, form: async step => {
+      steps.push(step);
+      if (step === 'prepare') return { ticket: 'once', fresh: mode === 'after' ? before : partial };
+      if (step === 'recheck') return before;
+      if (step === 'commit') return { submitted: true };
+      if (step === 'verify') return { ...partial, membershipIds: ['list-11'] };
+    } });
+    await assert.rejects(mutate(h, before, { type: 'add', id: 'list-11' }, async () => { steps.push('persist'); }));
+    assert.equal(h.opened.length, 1, mode);
+    assert.equal(h.writesLive.length + h.reloads + h.readers.size, 0, mode);
+    assert.equal(steps.filter(x => x === 'commit').length, mode === 'after' ? 1 : 0, mode);
+    if (mode !== 'after') assert.deepEqual(steps, ['prepare', 'discard'], mode);
+    if (mode === 'taken' || mode === 'replaced') assert.equal(h.removed.length, 0);
   }
 });
 
