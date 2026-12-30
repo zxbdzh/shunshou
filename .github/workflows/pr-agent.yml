@@ -70,7 +70,8 @@ jobs:
           pages = json.loads(api(f"issues/{number}/comments?per_page=100", "--paginate", "--slurp"))
           # 同一提交不重复计费。首次自动审查成功后，后续提交仅可手动复查。
           if any(c["user"]["login"] == "github-actions[bot]" and
-                 (marker in c["body"] or (automatic and "<!-- pr-agent-auto-review -->" in c["body"]))
+                 (marker in c["body"] or (automatic and ("<!-- pr-agent-auto-review -->" in c["body"] or
+                  re.match(r"<!-- pr-agent-page:v1:[a-f0-9]{40}:[a-f0-9]{64}:\d+:1 -->\n", c["body"]))))
                  for page in pages for c in page):
               print("该 PR 已完成自动审查或该提交已有审查结果")
               raise SystemExit(0)
@@ -107,10 +108,6 @@ jobs:
                   raise
               diff = b""
           files = re.split(rb"(?m)(?=^diff --git )", diff)[1:] if diff.startswith(b"diff --git ") else []
-          if not files or len(files) != pr["changed_files"]:
-              files = paged_files()
-          if not files or len(files) != pr["changed_files"]:
-              raise SystemExit("GitHub 未返回完整的文件差异，不启动审查")
 
           # 与固定的 PR-Agent 版本对齐，避免整批只有二进制、生成文件或删除通知。
           excluded = set("app bin bmp bz2 class csv dat db dll dylib egg eot exe gif gitignore glif gz ico jar jpeg jpg lo lock log mp3 mp4 nar o ogg otf p pdf pickle pkl png pyc pyd pyo rkt so ss svg tar tgz tsv ttf war webm woff woff2 xz zip zst snap lockb".split())
@@ -127,7 +124,7 @@ jobs:
               header, body = raw.split(b"\n", 1)
               m = re.match(rb"^@@ -(\d+)(?:,(\d+))? \+(\d+)(?:,(\d+))? @@", header)
               if not m or budget < 256:
-                  raise SystemExit("无法解析差异块或文件头超长")
+                  raise ValueError("无法解析差异块或文件头超长")
               old, n_old, new, n_new = (int(x or 1) for x in m.groups())
               rows = []
               for line in io.BytesIO(body):
@@ -136,9 +133,9 @@ jobs:
                   elif line[:1] in (b"+", b"-", b" "):
                       rows.append(line)
                   else:
-                      raise SystemExit("差异行格式异常")
+                      raise ValueError("差异行格式异常")
               if (sum(r[:1] != b"+" for r in rows), sum(r[:1] != b"-" for r in rows)) != (n_old, n_new):
-                  raise SystemExit("差异块行数不全")
+                  raise ValueError("差异块行数不全")
               changes = sum(r[:1] != b" " for r in rows)
               if len(raw) <= budget and changes <= MAX_LINES:
                   yield raw, changes
@@ -161,10 +158,13 @@ jobs:
                   if len(row) > budget-128:
                       # 超长改动行按 UTF-8 边界切，沿用原行号；超长的未改上下文不送模型。
                       if changed:
-                          text = row[1:].split(b"\n", 1)[0].decode()
+                          content, _, eof = row[1:].partition(b"\n")
+                          text = content.decode()
                           width = (budget-128)//4
                           for pos in range(0, len(text), width):
                               part = row[:1] + text[pos:pos+width].encode() + b"\n"
+                              if pos+width >= len(text):
+                                  part += eof
                               yield render(part, a, b, f" [line fragment {pos//width+1}]"), 1
                       old, new = old+a, new+b
                       continue
@@ -173,41 +173,54 @@ jobs:
               if count:
                   yield render(piece, left, right), count
 
-          batches, batch = [], bytearray()
-          file_count = changed = added = removed = skipped = 0
-          for file in files:
-              head, *hunks = re.split(rb"(?m)(?=^@@ )", file)
-              adds = sum(len(re.findall(rb"(?m)^\+", h)) for h in hunks)
-              dels = sum(len(re.findall(rb"(?m)^-", h)) for h in hunks)
-              added, removed = added+adds, removed+dels
-              if not hunks or filtered(head):
-                  skipped += 1
-                  continue
-              if b"\n--- " not in head or b"\n+++ " not in head:
-                  raise SystemExit("缺少文件路径，停止审查")
-              # 能完整放下的文件不跨批；同一文件跨批时每一批都带文件头。
-              first = True
-              if batch and (file_count == MAX_FILES or len(batch)+len(file)>MAX_BYTES or changed+adds+dels>MAX_LINES):
+          def group(files):
+              if not files or len(files) != pr["changed_files"]:
+                  raise ValueError("GitHub 未返回全部文件")
+              batches, batch = [], bytearray()
+              file_count = changed = added = removed = skipped = 0
+              for file in files:
+                  head, *hunks = re.split(rb"(?m)(?=^@@ )", file)
+                  adds = sum(len(re.findall(rb"(?m)^\+", h)) for h in hunks)
+                  dels = sum(len(re.findall(rb"(?m)^-", h)) for h in hunks)
+                  added, removed = added+adds, removed+dels
+                  if not hunks or filtered(head):
+                      skipped += 1
+                      continue
+                  if b"\n--- " not in head or b"\n+++ " not in head:
+                      raise ValueError("缺少文件路径，停止审查")
+                  # 能完整放下的文件不跨批；同一文件跨批时每一批都带文件头。
+                  first = True
+                  if batch and (file_count == MAX_FILES or len(batch)+len(file)>MAX_BYTES or changed+adds+dels>MAX_LINES):
+                      batches.append(bytes(batch))
+                      batch, changed, file_count = bytearray(), 0, 0
+                  for hunk in hunks:
+                      for block, size in split_hunk(hunk, MAX_BYTES-len(head)):
+                          if batch and (len(batch)+len(block)+(len(head) if first else 0)>MAX_BYTES
+                                        or changed+size>MAX_LINES or b" [line fragment " in block.split(b"\n",1)[0]):
+                              batches.append(bytes(batch))
+                              batch, changed, file_count, first = bytearray(), 0, 0, True
+                          if first:
+                              batch.extend(head)
+                              file_count += 1
+                              first = False
+                          batch.extend(block)
+                          changed += size
+                          if len(batch)>MAX_BYTES or changed>MAX_LINES or file_count>MAX_FILES:
+                              raise ValueError("分批超出限制，未调用模型")
+              if batch:
                   batches.append(bytes(batch))
-                  batch, changed, file_count = bytearray(), 0, 0
-              for hunk in hunks:
-                  for block, size in split_hunk(hunk, MAX_BYTES-len(head)):
-                      if batch and (len(batch)+len(block)+(len(head) if first else 0)>MAX_BYTES
-                                    or changed+size>MAX_LINES or b" [line fragment " in block.split(b"\n",1)[0]):
-                          batches.append(bytes(batch))
-                          batch, changed, file_count, first = bytearray(), 0, 0, True
-                      if first:
-                          batch.extend(head)
-                          file_count += 1
-                          first = False
-                      batch.extend(block)
-                      changed += size
-                      if len(batch)>MAX_BYTES or changed>MAX_LINES or file_count>MAX_FILES:
-                          raise SystemExit("分批超出限制，未调用模型")
-          if batch:
-              batches.append(bytes(batch))
-          if (added, removed) != (pr["additions"], pr["deletions"]):
-              raise SystemExit("GitHub 返回的增删行与 PR 统计不符，不能确认完整性")
+              if (added, removed) != (pr["additions"], pr["deletions"]):
+                  raise ValueError("GitHub 返回的增删行与 PR 统计不符，不能确认完整性")
+              return batches, skipped
+
+          # 最后一段也可能被截短，不能只按文件头数量判断是否需要回退。
+          try:
+              batches, skipped = group(files)
+          except ValueError:
+              try:
+                  batches, skipped = group(paged_files())
+              except ValueError as exc:
+                  raise SystemExit("逐文件补丁也不完整，停止审查") from exc
           if not batches:
               print(f"无可审查的文本差异，跳过 {skipped} 个文件，不调用模型")
               raise SystemExit(0)
