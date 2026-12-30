@@ -1,0 +1,194 @@
+// 模拟 GitHub 返回的独立仓库文档和表单，所有请求仅进入内存，不连接 GitHub。
+import { test } from 'node:test';
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import vm from 'node:vm';
+
+const code = readFileSync(new URL('../src/platforms/github/list-form.js', import.meta.url), 'utf8');
+const origin = 'https://github.com';
+const request = { href: origin + '/search?type=repositories', repo: 'demo/project',
+  itemId: '42', login: 'demo', accountId: '5' };
+const change = { type: 'add', id: 'list-12' };
+const node = (attrs, textContent) => ({ getAttribute: k => attrs[k] ?? null, textContent });
+
+function fixture(options = {}) {
+  const state = { writes: [], calls: [], now: 0, actor: '5', members: options.members || ['11'] };
+  const location = { origin, href: request.href };
+  const metas = {
+    'user-login': 'demo', 'octolytics-actor-id': '5', 'octolytics-dimension-repository_id': '42',
+    'octolytics-dimension-repository_nwo': 'demo/project', 'octolytics-dimension-repository_public': 'true'
+  };
+  const rows = () => [11, 12].map(id => ({ id, name: '目录' + id, repoIncluded: state.members.includes(String(id)) }));
+  const doc = {
+    querySelectorAll(selector) {
+      const key = /^meta\[name="([^"]+)"\]$/.exec(selector)?.[1];
+      if (key) return [node({ content: options.meta?.[key] ?? metas[key] })];
+      if (selector.includes('repo-visibility-label')) return [node({}, 'Public')];
+      if (selector.includes('star-button')) return [{
+        ...node({ 'aria-label': options.star ?? 'Unstar demo/project', 'data-telemetry-action': 'repo.header.toggle_star' }),
+        querySelectorAll: () => (options.icons ?? []).map(icon => node({ class: icon }))
+      }];
+      throw Error(selector);
+    }
+  };
+  const form = {
+    ...node({ action: options.action ?? '/demo/project/lists' }), method: 'post',
+    querySelector() { return options.disabled || null; },
+    querySelectorAll() {
+      return rows().map(r => node({ 'data-value': options.forcedId ?? String(r.id),
+        'aria-selected': options.selected ?? String(r.repoIncluded) }, r.name));
+    }
+  };
+  const root = { ...node({ 'data-repository-id': options.itemId ?? '42',
+    'data-batch-update-url': '/stars/' + (options.owner ?? 'demo') + '/list-menu-batch' }),
+    contains: n => n === form };
+  const fragment = { querySelectorAll: selector => selector === 'form' ? (options.duplicate ? [form, form] : [form]) : [root] };
+  const document = {
+    querySelectorAll: selector => [node({ content: selector.includes('actor-id') ? state.actor : 'demo' })],
+    createElement: () => ({ set innerHTML(type) { this.content = type === 'form' ? fragment : doc; } })
+  };
+  const sandbox = {
+    document, location, window: { addEventListener(type, listener) { state[type] = listener; } },
+    performance: { now: () => state.now }, crypto: { randomUUID: () => 'once' }, setTimeout() {},
+    AbortSignal, FormData: class extends FormData {
+      constructor(input) {
+        super();
+        assert.equal(input, form);
+        this.append('fixture', 'page-only');
+        this.append('repository_id', '42');
+        this.append('user_list_menu_dirty', '0');
+        this.append('list_ids[]', '');
+      }
+    },
+    async fetch(url, opts) {
+      state.calls.push({ url, opts });
+      const path = new URL(url).pathname;
+      if (opts.method === 'POST') {
+        const body = opts.body;
+        state.writes.push({ url, ids: body.getAll('list_ids[]'), dirty: body.get('user_list_menu_dirty') });
+        if (options.postError) throw Error('offline');
+        if (options.rejected) return { url, status: 422 };
+        state.members = body.getAll('list_ids[]').filter(Boolean);
+        return { url, status: 200, async arrayBuffer() { return new ArrayBuffer(0); } };
+      }
+      if (path === options.offline) throw Error('offline');
+      if (path === options.denied) {
+        await Promise.resolve();
+        return { status: 403 };
+      }
+      if (options.slow) state.now = 5200;
+      if (options.redirect && path.endsWith('/lists')) return { type: 'opaqueredirect', status: 0 };
+      return {
+        url, status: 200, headers: { get: () => opts.headers.Accept },
+        text: async () => path.endsWith('/lists') ? 'form' : 'html',
+        json: async () => ({ repositoryId: 42, lists: rows(), repoIsOnAnyList: !!state.members.length,
+          listsContainingRepoCount: state.members.length, ...options.verify })
+      };
+    }
+  };
+  vm.runInNewContext(code, sandbox);
+  return { state, location, api: sandbox.BAF.githubListForm };
+}
+
+test('完整表单按原归属追加或移出，不能重复提交，表单字段不出隔离环境', async () => {
+  for (const [members, type, expected] of [
+    [['11'], 'add', ['11', '12']], [['11', '12'], 'remove', ['11']], [['12'], 'remove', []]
+  ]) {
+    const { api, state } = fixture({ members });
+    const ready = await api.prepare(request);
+    assert.deepEqual([...ready.fresh.membershipIds], members.map(id => 'list-' + id));
+    assert.doesNotMatch(JSON.stringify(ready), /page-only/);
+    assert.equal(state.writes.length, 0);
+    const latest = await api.recheck(ready.ticket);
+    assert.deepEqual([...latest.membershipIds], [...ready.fresh.membershipIds]);
+    const args = { ticket: ready.ticket, change: { ...change, type } };
+    assert.equal((await api.commit(args)).submitted, true);
+    assert.equal((await api.commit(args)).notSubmitted, true);
+    assert.deepEqual(state.writes, [{ url: origin + '/demo/project/lists', ids: ['', ...expected], dirty: '1' }]);
+    const after = await api.verify(request);
+    assert.deepEqual([...after.membershipIds], expected.map(id => 'list-' + id));
+    assert.ok(state.calls.every(c => c.opts.credentials === 'same-origin' && c.opts.signal));
+    assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 2);
+  }
+});
+
+test('仓库不符、私库、换号、Star 变化、表单指向异常、列表缺损和登录跳转不能写入', async () => {
+  for (const options of [
+    { meta: { 'octolytics-dimension-repository_id': '55' } },
+    { meta: { 'octolytics-dimension-repository_public': 'false' } },
+    { meta: { 'octolytics-actor-id': '6' } }, { owner: 'other' }, { itemId: '98' },
+    { action: 'https://example.org/lists' }, { star: 'Star demo/project' }, { selected: 'unknown' },
+    { forcedId: '11' }, { duplicate: true }, { disabled: true }, { redirect: true }
+  ]) {
+    const { api, state } = fixture(options);
+    assert.ok(!(await api.prepare(request))?.ticket);
+    assert.equal(state.writes.length, 0);
+  }
+});
+
+test('并行预检一端网络失败时，另一端的拒绝、账号或表单冲突仍禁止回退', async () => {
+  const repo = '/demo/project', lists = repo + '/lists';
+  for (const options of [
+    { offline: repo, denied: lists }, { offline: lists, denied: repo },
+    { offline: lists, meta: { 'octolytics-actor-id': '6' } },
+    { offline: lists, star: 'Star demo/project' }, { offline: repo, owner: 'other' }
+  ]) {
+    const { api } = fixture(options);
+    assert.equal((await api.prepare(request))?.stale, true, JSON.stringify(options));
+  }
+  assert.equal(await fixture({ offline: lists }).api.prepare(request), null);
+});
+
+test('原生按钮的星标图标与 Unstar 冲突时，预检和回读都拒绝', async () => {
+  for (const icons of [['octicon-star'], ['octicon-star-fill octicon-star'], ['octicon-star-fill', 'octicon-star']]) {
+    const { api } = fixture({ icons });
+    assert.equal((await api.prepare(request))?.stale, true);
+    assert.equal((await api.verify(request))?.complete === true, false);
+  }
+  const { api } = fixture({ icons: ['octicon-star-fill'] });
+  assert.ok((await api.prepare(request)).ticket);
+});
+
+test('表单准备后的归属复查不复用旧数据，已撤销的表单不能再查询', async () => {
+  const { api, state } = fixture();
+  const { ticket } = await api.prepare(request);
+  state.members = [];
+  assert.deepEqual([...(await api.recheck(ticket)).membershipIds], []);
+  api.discard(ticket);
+  assert.equal(await api.recheck(ticket), null);
+  assert.equal(state.writes.length, 0);
+});
+
+test('准备阶段已用尽有效时间时不保留表单', async () => {
+  const { api, state } = fixture({ slow: true });
+  assert.equal(await api.prepare(request), null);
+  assert.equal(state.writes.length, 0);
+});
+
+test('过期、页面离开、导航、账号变化或撤销准备后，旧票据都不能用', async () => {
+  for (const cause of ['expired', 'pagehide', 'url', 'actor', 'discard']) {
+    const { api, state, location } = fixture();
+    const { ticket } = await api.prepare(request);
+    if (cause === 'expired') state.now += 5100;
+    if (cause === 'pagehide') state.pagehide();
+    if (cause === 'url') location.href += '&q=changed';
+    if (cause === 'actor') state.actor = '9';
+    if (cause === 'discard') api.discard(ticket);
+    assert.equal((await api.commit({ ticket, change })).notSubmitted, true);
+    assert.equal(state.writes.length, 0);
+  }
+});
+
+test('写入异常只发一次；回读编号、数量和归属标记不一致不能确认', async () => {
+  for (const options of [{ postError: true }, { rejected: true }]) {
+    const { api, state } = fixture(options);
+    const { ticket } = await api.prepare(request);
+    assert.equal((await api.commit({ ticket, change })).submitted, false);
+    assert.equal((await api.commit({ ticket, change })).notSubmitted, true);
+    assert.equal(state.writes.length, 1);
+  }
+  for (const verify of [{ repositoryId: 54 }, { listsContainingRepoCount: 2 }, { repoIsOnAnyList: false }]) {
+    const { api } = fixture({ verify });
+    assert.equal(await api.verify(request), null);
+  }
+});

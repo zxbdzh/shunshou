@@ -46,7 +46,9 @@ function extension(shared = {}) {
       const documentId = 'reader-' + (state.version || 0);
       if (files) return [{ documentId }];
       if (target.tabId === 1) {
+        if (func?.name === 'listFormStep') return [{ result: await state.form?.(...args) }];
         if (!args) return [{ result: state.sourceOK ? { id: state.actor || '5', name: state.login || 'demo', url: source.url } : null }];
+        await state.checkingSource?.();
         if (target.documentIds) assert.equal(target.documentIds[0], 'source');
         return [{ result: state.sourceOK ? state.actor || '5' : null }];
       }
@@ -223,6 +225,149 @@ test('只有登录名、没有稳定账号编号时仅展示，不写 GitHub 也
   assert.deepEqual(Object.keys(s.storage), ['platform:github']);
   assert.deepEqual(s.session, {});
 });
+function withForm(s, mode = 'ok') {
+  const collections = [{ id: 'list-11', title: '原分类' }, { id: 'list-12', title: '开发工具' }];
+  const initial = { collections, membershipIds: ['list-11'] };
+  s.snapshotPatch = initial;
+  const full = { ...initial, platform: 'github', complete: true, account: { id: '5', name: 'demo' },
+    item: { id: '2', title: 'demo/project', kind: 'repository' }, details: { starred: true } };
+  const steps = [];
+  let members = initial.membershipIds;
+  s.form = async (step, request) => {
+    steps.push(step);
+    if (step === 'prepare') {
+      assert.equal(request.accountId, '5');
+      assert.equal(request.itemId, '2');
+      return { ticket: 'local-only', fresh: { ...full, membershipIds: members } };
+    }
+    if (step === 'recheck') {
+      assert.equal(s.storage['baf_github_operation:5'][0].status, 'pending');
+      return { ...full, membershipIds: members };
+    }
+    if (step === 'commit') {
+      const record = s.storage['baf_github_operation:5'].at(-1);
+      assert.equal(record.status, 'pending');
+      assert.equal(request.ticket, 'local-only');
+      assert.equal(request.change.id, 'list-12');
+      if (mode === 'lost') throw new Error('document gone');
+      if (mode === 'declined') return { submitted: false };
+      if (mode === 'expired') return { notSubmitted: true };
+      members = request.change.type === 'add' ? ['list-11', 'list-12'] : ['list-11'];
+      return { submitted: true };
+    }
+    if (step === 'verify' && mode === 'conflict') return { stale: true };
+    if (step === 'verify') return { ...full, membershipIds: mode === 'missing' ? ['list-12'] : members };
+  };
+  return steps;
+}
+
+test('面板确认后才走网页表单，待核对先落盘，追加和定向移出均不额外开页', async () => {
+  const s = extension();
+  await s.configure(true);
+  const steps = withForm(s);
+  await s.prepare();
+  assert.deepEqual(steps, []);
+  const request = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+  const saved = await s.send(request);
+  assert.equal(saved.record.status, 'saved');
+  assert.equal((await s.send(request)).code, 'stale');
+  const removed = await s.send({ type: 'github:remove', operationId: saved.record.id });
+  assert.equal(removed.record.status, 'removed');
+  const cycle = ['prepare', 'recheck', 'commit', 'verify'];
+  assert.deepEqual(steps, [...cycle, ...cycle]);
+  assert.equal(s.opened.length, 1);
+  assert.deepEqual(s.calls, []);
+  assert.doesNotMatch(JSON.stringify([s.storage, s.session]), /local-only/);
+});
+
+test('落盘后其他设备改变归属或无法复核时，不用旧表单覆盖，也不换菜单提交', async () => {
+  for (const mode of ['changed', 'offline']) {
+    const s = extension();
+    await s.configure(true);
+    const steps = withForm(s);
+    await s.prepare();
+    const run = s.form;
+    s.form = async (...args) => {
+      const result = await run(...args);
+      if (args[0] !== 'recheck') return result;
+      if (mode === 'offline') throw new Error('offline');
+      return { ...result, membershipIds: [] };
+    };
+    const result = await s.send({ type: 'github:save', requestId: 'req', collectionId: 'list-12' });
+    assert.equal(result.code, 'stale', mode);
+    assert.equal(s.storage['baf_github_operation:5'][0].status, 'closed');
+    assert.equal(s.opened.length, 1);
+    assert.deepEqual(steps, ['prepare', 'recheck', 'discard']);
+  }
+});
+
+test('待核对落盘后核对来源时停用，不能提交表单或留下假待核对', async () => {
+  const s = extension();
+  await s.configure(true);
+  const steps = withForm(s);
+  await s.prepare();
+  s.checkingSource = async () => {
+    if (s.storage['baf_github_operation:5']?.[0].status === 'pending') await s.configure(false);
+  };
+  const result = await s.send({ type: 'github:save', requestId: 'req', collectionId: 'list-12' });
+  assert.equal(s.storage['platform:github'], false);
+  assert.equal(steps.includes('commit'), false);
+  assert.equal(result.code, 'stale');
+  assert.equal(s.storage['baf_github_operation:5'][0].status, 'closed');
+  assert.equal(s.opened.length, 1);
+});
+
+test('结果面板移出遇到目标列表改名，失效的历史移出权一并收回', async () => {
+  for (const stage of ['prepare', 'recheck']) {
+    const s = extension();
+    await s.configure(true);
+    const steps = withForm(s);
+    await s.prepare();
+    const saved = await s.send({ type: 'github:save', requestId: 'req', collectionId: 'list-12' });
+    const run = s.form;
+    s.form = async (...args) => {
+      const response = structuredClone(await run(...args));
+      if (args[0] === stage) (response.fresh || response).collections[1].title = '改过的名称';
+      return response;
+    };
+    const result = await s.send({ type: 'github:remove', operationId: saved.record.id });
+    assert.equal(result.code, 'stale');
+    assert.equal(s.storage['baf_github_operation:5'][0].canRemove, false);
+    assert.equal(steps.filter(step => step === 'commit').length, 1);
+    assert.equal(s.storage['baf_github_operation:5'][0].status, 'saved');
+  }
+});
+
+test('表单回执丢失、非成功响应、其他归属丢失都保留待核对，不能自动补写', async () => {
+  for (const mode of ['lost', 'declined', 'missing', 'conflict']) {
+    const s = extension();
+    await s.configure(true);
+    const steps = withForm(s, mode);
+    await s.prepare();
+    const request = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+    assert.equal((await s.send(request)).code, 'pending', mode);
+    assert.equal(s.storage['baf_github_operation:5'][0].status, 'pending');
+    assert.equal(s.opened.length, 1, '写后明确冲突不尝试切换路径');
+    assert.equal((await s.send(request)).code, 'stale');
+    await s.prepare();
+    assert.equal((await s.send(request)).code, 'pending');
+    assert.equal(steps.filter(step => step === 'commit').length, 1);
+    assert.deepEqual(s.calls, []);
+  }
+});
+
+test('表单明确未发送时撤回待核对，当前请求仍不能重放', async () => {
+  const s = extension();
+  await s.configure(true);
+  const steps = withForm(s, 'expired');
+  await s.prepare();
+  const request = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+  assert.equal((await s.send(request)).code, 'stale');
+  assert.equal(s.storage['baf_github_operation:5'][0].status, 'closed');
+  assert.equal((await s.send(request)).code, 'stale');
+  assert.deepEqual(steps, ['prepare', 'recheck', 'commit']);
+});
+
 test('端到端模拟授权、推荐、写前落盘、新文档核对、历史移出和防重', async () => {
   const s = extension();
   const options = { id: 'fake', url: 'chrome-extension://fake/src/pages/options.html' };

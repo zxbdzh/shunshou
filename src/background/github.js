@@ -125,6 +125,7 @@
     Object.assign(context, { active, signal: controller.signal, ensureEnabled: canUse });
     if (fromResult) {
       if (job.handling) return stale;
+      context.panelSnapshot = snapshot;
       job.handling = true;
       try {
         return await BAF.githubOperations.handle(context, snapshot.account, message.operationId, message.type.slice(7));

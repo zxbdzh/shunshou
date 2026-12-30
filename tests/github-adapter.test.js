@@ -101,6 +101,10 @@ function harness(options = {}) {
         return [{ documentId: state.documentId }];
       }
       if (target.tabId === 1) {
+        if (func?.name === 'listFormStep') {
+          assert.deepEqual([...target.documentIds], ['source']);
+          return [{ result: await options.form?.(...args) }];
+        }
         state.sourceCalls++;
         return [{ result: options.sourceOK === false ? null : state.account }];
       }
@@ -184,7 +188,7 @@ async function mutate(instance, before, action, beforeWrite) {
 test('GitHub 来源读取使用独立隐藏标签并核对来源账号', async () => {
   const h = harness();
   assert.deepEqual([...h.adapter.entryScripts], ['src/ui/motion.js', 'src/ui/snapshot-panel.js',
-    'src/platforms/github/panel.js', 'src/platforms/github/entry.js']);
+    'src/platforms/github/panel.js', 'src/platforms/github/list-form.js', 'src/platforms/github/entry.js']);
   assert.equal(h.adapter.capabilities.readOnly, undefined);
   assert.equal(h.adapter.capabilities.remove, true);
   const result = await h.adapter.readSnapshot(h.context());
@@ -271,6 +275,73 @@ test('快照不一致时按 stale 拒绝，不保存也不写入', async () => {
   assert.equal(h.writesLive.length, 0);
   assert.equal(h.reloads, 0);
   assert.deepEqual(h.removed, [10]);
+});
+
+test('未 Star、新建列表和独立历史页仍走原生菜单', async () => {
+  const collections = [{ id: 'list-11', title: '工具' }];
+  for (const kind of ['first', 'create', 'history']) {
+    const before = snapshot({ collections, starred: kind !== 'first',
+      membershipIds: kind === 'history' ? ['list-11'] : [] });
+    const after = snapshot({ collections, starred: true, membershipIds: kind === 'history' ? [] : ['list-11'] });
+    const steps = [];
+    const h = harness({ captureDelay: true, reads: [before, after],
+      sourceUrl: kind === 'history' ? 'chrome-extension://fake/src/pages/manage.html#github-history' : undefined,
+      form: async step => { steps.push(step); } });
+    if (kind === 'history') h.source.tab.id = 5;
+    const action = kind === 'create' ? { type: 'create', title: '新列表', isPrivate: true }
+      : { type: kind === 'history' ? 'remove' : 'add', id: 'list-11' };
+    await mutate(h, before, action, async () => {});
+    assert.deepEqual(steps, [], kind);
+    assert.equal(h.writesLive.length, 1);
+    assert.equal(h.reloads, 1);
+  }
+});
+
+test('表单不可用只在写前回到自有页；写后核验不可用仅补读一次', async () => {
+  const collections = [{ id: 'list-11', title: '工具' }];
+  const before = snapshot({ collections, starred: true });
+  const after = snapshot({ collections, starred: true, membershipIds: ['list-11'] });
+  for (const mode of ['noForm', 'readError', 'noVerify']) {
+    const steps = [];
+    const h = harness({ captureDelay: true, reads: mode === 'noVerify' ? [after] : [before, after],
+      form: async step => {
+        steps.push(step);
+        if (mode === 'readError') throw new Error('unavailable');
+        if (mode === 'noForm') return null;
+        if (step === 'prepare') return { ticket: 'once', fresh: before };
+        if (step === 'recheck') return before;
+        if (step === 'commit') return { submitted: true };
+        return null;
+      } });
+    let persisted = 0;
+    const result = await mutate(h, before, { type: 'add', id: 'list-11' }, async () => { persisted++; });
+    assert.equal(persisted, 1);
+    assert.deepEqual([...result.membershipIds], after.membershipIds);
+    assert.equal(h.opened.length, 1);
+    assert.equal(h.writesLive.length, mode === 'noVerify' ? 0 : 1);
+    assert.deepEqual(steps, mode === 'noVerify' ? ['prepare', 'recheck', 'commit', 'verify'] : ['prepare']);
+  }
+});
+
+test('表单准备后若目录、账号或权限变化，不提交也不换路径', async () => {
+  const before = snapshot({ starred: true, collections: [{ id: 'list-11', title: '工具' }] });
+  for (const mode of ['changed', 'account', 'revoked', 'cancel', 'stale']) {
+    const steps = [];
+    const h = harness({ form: async step => {
+      steps.push(step);
+      if (mode === 'stale') return { stale: true };
+      if (mode === 'cancel') h.abort();
+      if (step === 'recheck') return before;
+      return { ticket: 'once', fresh: mode === 'changed' ? { ...before, membershipIds: ['list-11'] } : before };
+    } });
+    await assert.rejects(mutate(h, before, { type: 'add', id: 'list-11' }, async () => {
+      if (mode === 'account') h.account = '9';
+      if (mode === 'revoked') h.allowWrite = false;
+    }), e => ['stale', 'not_submitted', 'aborted'].includes(e.code));
+    assert.equal(h.opened.length, 0);
+    assert.equal(steps.includes('commit'), false);
+    if (mode !== 'stale') assert.equal(steps.at(-1), 'discard');
+  }
 });
 
 test('来源账号与读取时不一致时拒绝写入', async () => {

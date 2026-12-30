@@ -1,5 +1,5 @@
-// 只在用户点击后创建独立、非激活的仓库页；不借用、不切回用户正在看的标签。
-// 读取与写入共用同一套自有标签管理；写入后必须重载出新文档再回读。
+// 已 Star 的仓库可用原文档的隔离脚本提交原生表单，不改宿主页面。
+// 无法准备表单时走自有非激活仓库页。进入写入阶段后两条路径都只允许回读。
 (() => {
   const origin = 'https://github.com';
   const loginPattern = /^[a-zA-Z0-9][a-zA-Z0-9-]{0,38}$/;
@@ -152,6 +152,7 @@
     }
 
     async function call(name, request) {
+      if (name === 'write' && touched) throw failure('not_submitted', '临时页已被接管');
       const [result] = await chrome.scripting.executeScript({
         target: { tabId: tab.id, documentIds: [documentId] },
         func: name === 'write' ? writeInPage : readInPage,
@@ -304,7 +305,85 @@
         !sameIds(fresh.membershipIds, before.membershipIds)) throw stale();
   }
 
-  async function mutate({ sender, message, readers, active, signal, ensureEnabled, report }, before, action, beforeWrite, validateFresh) {
+  // 不接收来自页面的脚本、地址或字段。只有后台能向绑定的原文档发起表单操作。
+  async function formStep(sender, step, request) {
+    const [response] = await chrome.scripting.executeScript({
+      target: { tabId: sender.tab.id, documentIds: [sender.documentId] },
+      world: 'ISOLATED',
+      func: function listFormStep(step, request) {
+        return globalThis.BAF?.githubListForm?.[step](request);
+      },
+      args: [step, request]
+    });
+    return response?.result;
+  }
+
+  async function submitForm(context, original, action, beforeWrite, validateFresh) {
+    const { sender, message: { repo, login }, active, signal, ensureEnabled, report } = context;
+    const request = { href: sender.url, repo, login, itemId: original.item.id, accountId: original.account.id };
+    // 此处只有只读操作。旧内容脚本、结构不支持或网络错误时仍能换用原生菜单。
+    const prepared = await formStep(sender, 'prepare', request).catch(() => null);
+    if (!active() || signal.aborted) {
+      if (prepared?.ticket) await formStep(sender, 'discard', prepared.ticket).catch(() => {});
+      throw failure('aborted', '请求已取消');
+    }
+    if (prepared == null) return null;
+    if (prepared.stale) throw failure('stale', '仓库或账号已变化，请重新读取');
+    const { ticket, fresh } = prepared;
+    if (!ticket || typeof ticket !== 'string') throw failure('stale', '表单未就绪');
+    let dispatched = false;
+    try {
+      checkedBefore(fresh, repo, login);
+      if (!fresh.details.starred || original.item.title !== repo || original.account.name !== login) {
+        throw failure('stale', '仓库或 Star 状态已变化');
+      }
+      if (validateFresh) {
+        // 从结果面板移出时，原快照是加入前的状态，归属必须改由成功记录核对。
+        if (fresh.account.id !== original.account.id || fresh.item.id !== original.item.id) {
+          throw failure('stale', '账号或仓库已变化');
+        }
+        await validateFresh(fresh);
+        if (!sameCollections(fresh.collections, original.collections)) throw failure('stale', '列表已变化');
+      } else {
+        compare(original, fresh, repo, login);
+      }
+      const change = changeOf(action, fresh);
+      await beforeWrite();
+      // GitHub 接收整组归属。落盘后再查一次，避免把准备期间其他设备的修改覆盖掉。
+      let allowed = false;
+      try {
+        const latest = await formStep(sender, 'recheck', ticket);
+        checkedBefore(latest, repo, login);
+        if (validateFresh) await validateFresh(latest);
+        compare(fresh, latest, repo, login);
+        // 落盘后 active 已独立于原任务，最后由 canUse 再检查原任务、权限与文档。
+        allowed = await checkSource(sender, login) === request.accountId && await ensureEnabled() === true;
+      } catch (error) {
+        if (error?.code === 'history_stale') throw error;
+        // 仍未提交，允许撤回待核对记录。
+      }
+      if (!allowed || !active() || signal.aborted) throw failure('not_submitted', '提交前状态或授权已失效');
+      report?.('saving');
+      dispatched = true;
+      const receipt = await formStep(sender, 'commit', { ticket, change });
+      if (receipt?.notSubmitted === true) throw failure('not_submitted', '提交前文档或表单已失效');
+      if (receipt?.submitted !== true) throw failure('uncertain', '表单保存结果待核对');
+
+      report?.('verifying');
+      let after = await formStep(sender, 'verify', request).catch(() => null);
+      // 明确冲突保留待核对。仅回读不可用时补查一次，不能再次提交。
+      if (after?.stale) throw failure('uncertain', '保存后账号、仓库或 Star 状态已变化');
+      if (!after && await ensureEnabled()) after = await readSnapshot(context);
+      checkedBefore(after, repo, login);
+      if (!sameCollections(after.collections, fresh.collections)) throw failure('uncertain', '保存后列表目录有变化');
+      return after;
+    } finally {
+      if (!dispatched) await formStep(sender, 'discard', ticket).catch(() => {});
+    }
+  }
+
+  async function mutate(context, before, action, beforeWrite, validateFresh) {
+    const { sender, message, readers, active, signal, ensureEnabled, report } = context;
     const { repo, login } = message;
     const sourcePage = isGitHubSource(sender);
     if (sourcePage ? !validate(sender.url, repo, login) : !validTarget(repo, login)) {
@@ -325,6 +404,16 @@
     const accountId = sourcePage ? await checkSource(sender, login) : null;
     if (!history && accountId !== null && accountId !== before.account.id) throw failure('stale', '账号与读取时不一致');
     if (!active() || signal.aborted) throw failure('aborted', '请求已取消');
+
+    const original = history ? context.panelSnapshot : before;
+    if (sourcePage && sender.documentId && original && accountId === original.account.id &&
+        original.details.starred === true && (action.type === 'add' || action.type === 'remove') &&
+        original.collections.every(c => /^list-[1-9]\d*$/.test(c.id)) &&
+        original.collections.some(c => c.id === action.id)) {
+      const after = await submitForm(context, original, action, beforeWrite, validateFresh);
+      if (after) return after;
+      if (!active() || signal.aborted || !await ensureEnabled()) throw failure('aborted', '请求已取消');
+    }
 
     const page = hiddenPage(sender, repo, readers);
     try {
@@ -354,12 +443,12 @@
       // 记录已落盘但原生点击尚未发生：来源、后台启用权限或自有标签失效时必须明确未提交。
       let available = false;
       try {
-        available = active() && !signal.aborted && await ensureEnabled() === true &&
-          (!sourcePage || await checkSource(sender, login) === accountId);
+        available = active() && !signal.aborted && await page.owned() &&
+          (!sourcePage || await checkSource(sender, login) === accountId) && await ensureEnabled() === true;
       } catch {
         available = false;
       }
-      if (!available || !await page.owned()) {
+      if (!available || !active() || signal.aborted) {
         throw failure('not_submitted', '写入前来源、后台权限或临时页已失效');
       }
       // 待核对记录保存后，来源页关闭、面板取消或权限撤回都不再中止本次核验。
@@ -391,7 +480,7 @@
     id: 'github', origins: [origin],
     capabilities: { starred: true, multipleCollections: true, createCollection: true, save: true, remove: true },
     entryScripts: ['src/ui/motion.js', 'src/ui/snapshot-panel.js', 'src/platforms/github/panel.js',
-      'src/platforms/github/entry.js'],
+      'src/platforms/github/list-form.js', 'src/platforms/github/entry.js'],
     readSnapshot,
     mutate
   });
