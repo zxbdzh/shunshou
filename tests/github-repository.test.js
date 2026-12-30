@@ -74,7 +74,7 @@ function select(root, selector) {
     [SELECT.listbox]: node => node.tagName === 'UL' && node.getAttribute('role') === 'listbox' &&
       node.getAttribute('aria-multiselectable') === 'true',
     'svg.octicon-star, svg.octicon-star-fill': node => node.tagName === 'SVG' &&
-      ['octicon-star', 'octicon-star-fill'].includes(node.getAttribute('class')),
+      (node.getAttribute('class') || '').split(/\s+/).some(c => c === 'octicon-star' || c === 'octicon-star-fill'),
     '*': () => true,
     button: node => node.tagName === 'BUTTON',
     'input[type="text"]': node => node.tagName === 'INPUT' && node.getAttribute('type') === 'text',
@@ -166,8 +166,8 @@ function setup(config = {}) {
     'aria-label': config.starLabel ?? `${starred ? 'Unstar' : 'Star'} ${repo}`
   }, [], clicked);
   if (config.starIcon) {
-    star.attributes['data-telemetry-action'] = 'repo.header.toggle_star';
-    star.children.push(element('svg', { class: config.starIcon }));
+    star.attributes['data-telemetry-action'] = config.telemetry ?? 'repo.header.toggle_star';
+    for (const icon of [config.starIcon].flat()) star.children.push(element('svg', { class: icon }));
   }
   if (config.pressed !== undefined) star.attributes['aria-pressed'] = config.pressed;
   const aboutNode = element('div', { 'data-testid': 'repo-description' });
@@ -563,8 +563,14 @@ test('汉化插件的标星和取消标星必须匹配当前仓库，状态矛�
 
 test('「星标」文案模糊时只接受原生按钮的明确图标，仓库名和状态不能冲突', async () => {
   const request = { repo: REPO, login: LOGIN };
-  for (const [starIcon, starred] of [['octicon-star', false], ['octicon-star-fill', true]]) {
-    const page = setup({ starIcon, starLabel: '星标 ' + REPO,
+  for (const [starIcon, starLabel, starred] of [
+    ['octicon octicon-star', '星标 0', false],
+    ['octicon octicon-star', '星标 ' + REPO, false],
+    ['octicon octicon-star', '', false],
+    ['octicon octicon-star-fill starredIcon', '已加星标 1', true],
+    ['octicon octicon-star-fill', '星标 ' + REPO, true]
+  ]) {
+    const page = setup({ starIcon, starLabel,
       lists: [{ id: '11', name: '工具', selected: starred }] });
     const { value, error } = await run(page, request);
     assert.equal(error, undefined);
@@ -572,6 +578,22 @@ test('「星标」文案模糊时只接受原生按钮的明确图标，仓库�
   }
   await rejected({ starIcon: 'octicon-star', starLabel: '星标 other/repo' }, request, 'star_state_unknown');
   await rejected({ starIcon: 'octicon-star', starLabel: '星标 ' + REPO, pressed: 'true' }, request, 'star_state_unknown');
+});
+
+test('图标不能覆盖仓库冲突、矛盾状态或不确定的原生控件', async () => {
+  const request = { repo: REPO, login: LOGIN };
+  for (const patch of [
+    { starLabel: 'Star other/repo' },
+    { starLabel: '为 other/repo 加星' },
+    { starLabel: 'Unstar ' + REPO },
+    { starIcon: 'octicon-star-fill octicon-star' },
+    { starIcon: ['octicon-star-fill', 'octicon-star'] },
+    { telemetry: 'other.action' }
+  ]) {
+    const { page } = await rejected({ starLabel: '星标 0', starIcon: 'octicon-star', ...patch },
+      request, 'star_state_unknown');
+    assert.equal(page.clicked.length, 0);
+  }
 });
 
 test('名称被本地化且没有机器可读状态时拒绝', async () => {

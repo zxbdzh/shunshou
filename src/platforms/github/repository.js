@@ -123,7 +123,7 @@
     return repoId;
   }
 
-  // 汉化插件也会改 aria-label。只认带完整仓库路径的明确动作，单独的「星标」不能判定状态。
+  // 汉化可能改写或移除 aria-label。若按钮仍指向具体仓库，图标不能覆盖仓库冲突。
   function starredOf(star, repo) {
     const label = (star.getAttribute('aria-label') || '').trim();
     const byLabel = label === `Star ${repo}` || label === `标星 ${repo}` ? false
@@ -134,13 +134,19 @@
       fail('star_state_unknown', 'Star 按钮名称与按下状态矛盾');
     }
     let starred = byLabel ?? byPressed;
-    // 「星标」既可能是动作也可能是状态。只有已核实的 GitHub 原生按钮可用空心/实心图标补证。
-    if ((label === '星标' || label === `星标 ${repo}`) &&
-        star.getAttribute('data-telemetry-action') === 'repo.header.toggle_star') {
+    const paths = label.match(/[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+/gi);
+    if (paths?.some(path => path.toLowerCase() !== repo.toLowerCase())) {
+      fail('star_state_unknown', 'Star 按钮名称与当前仓库不一致');
+    }
+    // 仅用仓库头部原生按钮的唯一空心或实心图标补证，旁边的数量与个人状态无关。
+    if (star.getAttribute('data-telemetry-action') === 'repo.header.toggle_star') {
       const icons = star.querySelectorAll('svg.octicon-star, svg.octicon-star-fill');
+      if (icons.length > 1) fail('star_state_unknown', 'Star 按钮包含多个星标图标');
       if (icons.length === 1) {
-        const filled = icons[0].getAttribute('class').split(/\s+/).includes('octicon-star-fill');
-        if (starred !== null && starred !== filled) fail('star_state_unknown', 'Star 图标与按下状态矛盾');
+        const classes = icons[0].getAttribute('class').split(/\s+/);
+        const filled = classes.includes('octicon-star-fill');
+        if (filled && classes.includes('octicon-star')) fail('star_state_unknown', 'Star 图标状态冲突');
+        if (starred !== null && starred !== filled) fail('star_state_unknown', 'Star 图标与按钮状态矛盾');
         starred = filled;
       }
     }
