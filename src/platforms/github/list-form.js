@@ -79,7 +79,7 @@
     return row;
   }
 
-  // 写前、写后各做一次独立查询。只有页面未提供该结构或未收录时才沿用仓库文档。
+  // 准备、提交前复查、写后回读各自取证。仅页面未提供该结构或未收录时才沿用仓库文档。
   async function verifyStar(request) {
     const row = await searchRepository(request);
     if (!row) return checkRepository(await read(origin + '/' + request.repo, 'text/html'), request);
@@ -125,7 +125,7 @@
     return {
       platform: 'github', complete: true, account: { id: request.accountId, name: request.login },
       item: { id: request.itemId, title: request.repo, kind: 'repository' },
-      collections, membershipIds, details: { starred: true }
+      collections, membershipIds
     };
   }
 
@@ -164,9 +164,14 @@
     ]);
     if (repo.reason?.stale || data.reason?.stale || !sameSource(request)) return { stale: true };
     if (data.status === 'rejected' || !data.value) return null;
-    if (repo.status === 'fulfilled') return data.value;
+    const fresh = data.value.fresh || data.value;
+    if (repo.status === 'fulfilled') {
+      // 列表本身没有 Star 字段；只有本轮独立核验成功才能补上它。
+      fresh.details = { starred: true };
+      return data.value;
+    }
     // 本轮列表仍有效，但不能用列表或旧页面推断账号、公开性和 Star。
-    const { collections, membershipIds } = data.value.fresh || data.value;
+    const { collections, membershipIds } = fresh;
     const partial = { needsHeader: true, collections, membershipIds };
     return data.value.fresh ? { body: data.value.body, fresh: partial } : partial;
   }
@@ -208,14 +213,13 @@
 
   async function prepare(request) {
     if (!validSource(request) || !/^[1-9]\d*$/.test(request.itemId)) return { stale: true };
-    const expires = performance.now() + TTL;
     const result = await withRepository(request, readForm);
     if (!result || result.stale) return result;
-    if (performance.now() >= expires) return null;
+    // 网络准备不消耗票据时间；签发后补查、落盘和提交共用同一截止时间。
     // 后台只拿到编号和快照，实际表单留在当前文档。
     const ticket = crypto.randomUUID();
-    pending = { ticket, request, ...result, expires };
-    setTimeout(() => discard(ticket), expires - performance.now());
+    pending = { ticket, request, ...result, expires: performance.now() + TTL };
+    setTimeout(() => discard(ticket), TTL);
     return { ticket, fresh: result.fresh };
   }
 
@@ -225,11 +229,12 @@
 
   async function commit({ ticket, change, header }) {
     if (!pending || pending.ticket !== ticket) return { notSubmitted: true };
-    const { request, body, fresh, expires } = pending;
+    const { request, body, fresh, checked, expires } = pending;
     discard(ticket);
-    // 列表片段不授予提交权，仓库文档缺失时还要匹配后台在新文档核实的结果。
-    if (fresh.needsHeader && (header?.accountId !== request.accountId || header.itemId !== request.itemId ||
-        header.starred !== true)) return { notSubmitted: true };
+    if (!checked) return { notSubmitted: true };
+    // 任一轮只拿到列表片段时，都要匹配后台独立核实的身份和 Star。
+    if ((fresh.needsHeader || checked.needsHeader) && (header?.accountId !== request.accountId ||
+        header.itemId !== request.itemId || header.starred !== true)) return { notSubmitted: true };
     const ids = new Set(fresh.membershipIds);
     if (performance.now() >= expires || !sameSource(request) || !['add', 'remove'].includes(change?.type) ||
         !fresh.collections.some(c => c.id === change.id) || ids.has(change.id) !== (change.type === 'remove')) {
@@ -268,10 +273,12 @@
 
   async function recheck(ticket) {
     if (!pending || pending.ticket !== ticket || performance.now() >= pending.expires) return null;
-    const { request } = pending;
-    if (!sameSource(request)) return null;
-    const latest = await readLists(request);
-    return pending?.ticket === ticket && sameSource(request) ? latest : null;
+    const current = pending;
+    const latest = await verify(current.request);
+    if (pending !== current || performance.now() >= current.expires) return null;
+    if (!latest || latest.stale) discard(ticket);
+    else current.checked = latest;
+    return latest;
   }
 
   async function verify(request) {

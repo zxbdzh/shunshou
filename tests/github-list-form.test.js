@@ -91,14 +91,18 @@ function fixture(options = {}) {
         if (options.postError) throw Error('offline');
         if (options.rejected) return { url, status: 422 };
         state.members = body.getAll('list_ids[]').filter(Boolean);
-        return { url, status: 200, async arrayBuffer() { return new ArrayBuffer(0); } };
+        return { url, status: 200, async arrayBuffer() {
+          if (options.lostBody) throw Error('response interrupted');
+          return new ArrayBuffer(0);
+        } };
       }
       if (path === options.offline) throw Error('offline');
       if (path === options.denied) {
         await Promise.resolve();
         return { status: 403 };
       }
-      if (options.slow) state.now = 5200;
+      if (path === '/demo/project/lists') state.now += options.formDelay || 0;
+      if (path === '/demo/project/_header/lists') state.now += options.recheckDelay || 0;
       if (options.repoRedirect && path === '/demo/project') return { type: 'opaqueredirect', status: 0 };
       if (options.redirect && path.endsWith('/lists')) return { type: 'opaqueredirect', status: 0 };
       return {
@@ -132,7 +136,7 @@ test('精确搜索首读、追加和移出各取新证据，仓库首页不可�
     assert.deepEqual([...after.membershipIds], type === 'add' ? ['list-11', 'list-12'] : ['list-11']);
   }
   assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 0);
-  assert.equal(state.calls.filter(c => c.url === origin + '/search?type=repositories&q=repo%3Ademo%2Fproject').length, 5);
+  assert.equal(state.calls.filter(c => c.url === origin + '/search?type=repositories&q=repo%3Ademo%2Fproject').length, 7);
   assert.ok(state.calls.filter(c => !c.opts.method).every(c => c.opts.cache === 'no-store' && c.opts.redirect === 'manual'));
   assert.equal(state.writes.length, 2);
 });
@@ -214,10 +218,13 @@ test('完整表单按原归属追加或移出，不能重复提交，表单字�
     assert.equal((await api.commit(args)).submitted, true);
     assert.equal((await api.commit(args)).notSubmitted, true);
     assert.deepEqual(state.writes, [{ url: origin + '/demo/project/lists', ids: ['', ...expected], dirty: '1' }]);
+    const body = state.calls.find(c => c.opts.method === 'POST').opts.body;
+    assert.deepEqual(body.getAll('fixture'), ['page-only']);
+    assert.deepEqual(body.getAll('repository_id'), [request.itemId]);
     const after = await api.verify(request);
     assert.deepEqual([...after.membershipIds], expected.map(id => 'list-' + id));
     assert.ok(state.calls.every(c => c.opts.credentials === 'same-origin' && c.opts.signal));
-    assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 2);
+    assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 3);
   }
 });
 
@@ -316,16 +323,48 @@ test('表单准备后的归属复查不复用旧数据，已撤销的表单不�
   assert.equal(state.writes.length, 0);
 });
 
-test('准备阶段已用尽有效时间时不保留表单', async () => {
-  const { api, state } = fixture({ slow: true });
-  assert.equal(await api.prepare(request), null);
+test('准备耗时不占用签发后的五秒，复查不续期，过期时即使定时器未触发也不提交', async () => {
+  for (const elapsed of [1300, 4999, 5000]) {
+    const { api, state } = fixture({ search: true, formDelay: 4100, recheckDelay: 1300 });
+    const { ticket } = await api.prepare(request);
+    assert.equal(state.now, 4100);
+    assert.equal((await api.recheck(ticket)).complete, true);
+    assert.equal(state.now, 5400);
+    state.now = 4100 + elapsed;
+    const receipt = await api.commit({ ticket, change });
+    assert.equal(elapsed < 5000 ? receipt.submitted : receipt.notSubmitted, true, String(elapsed));
+    assert.equal(state.writes.length, elapsed < 5000 ? 1 : 0);
+  }
+});
+
+test('准备完成后另一设备取消 Star，即使列表始终为空也不得提交', async () => {
+  const { api, state, route } = fixture({ search: true, members: [] });
+  const { ticket } = await api.prepare(request);
+  route.results[0].starred_by_current_user = false;
+  assert.equal((await api.recheck(ticket))?.stale, true);
+  assert.equal((await api.commit({ ticket, change })).notSubmitted, true);
   assert.equal(state.writes.length, 0);
+});
+
+test('复查中票据到期、复查未做或账号证据缺失不能直接提交', async () => {
+  for (const mode of ['expired', 'skipped', 'partial']) {
+    const options = { search: true, recheckDelay: mode === 'expired' ? 5000 : 0 };
+    const { api, state } = fixture(options);
+    const { ticket } = await api.prepare(request);
+    if (mode === 'partial') {
+      options.offline = '/search';
+      assert.equal((await api.recheck(ticket)).needsHeader, true);
+    } else if (mode === 'expired') assert.equal(await api.recheck(ticket), null);
+    assert.equal((await api.commit({ ticket, change })).notSubmitted, true, mode);
+    assert.equal(state.writes.length, 0);
+  }
 });
 
 test('过期、页面离开、导航、账号变化或撤销准备后，旧票据都不能用', async () => {
   for (const cause of ['expired', 'pagehide', 'url', 'actor', 'discard']) {
     const { api, state, location } = fixture();
     const { ticket } = await api.prepare(request);
+    await api.recheck(ticket);
     if (cause === 'expired') state.now += 5100;
     if (cause === 'pagehide') state.pagehide();
     if (cause === 'url') location.href += '&q=changed';
@@ -337,12 +376,15 @@ test('过期、页面离开、导航、账号变化或撤销准备后，旧票�
 });
 
 test('写入异常只发一次；回读编号、数量和归属标记不一致不能确认', async () => {
-  for (const options of [{ postError: true }, { rejected: true }]) {
+  for (const options of [{ postError: true }, { rejected: true }, { lostBody: true }]) {
     const { api, state } = fixture(options);
     const { ticket } = await api.prepare(request);
+    await api.recheck(ticket);
     assert.equal((await api.commit({ ticket, change })).submitted, false);
     assert.equal((await api.commit({ ticket, change })).notSubmitted, true);
     assert.equal(state.writes.length, 1);
+    const after = await api.verify(request);
+    assert.deepEqual([...after.membershipIds], options.lostBody ? ['list-11', 'list-12'] : ['list-11']);
   }
   for (const verify of [{ repositoryId: 54 }, { listsContainingRepoCount: 2 }, { repoIsOnAnyList: false }]) {
     const { api } = fixture({ verify });

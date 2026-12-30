@@ -382,13 +382,18 @@
       }
       const change = changeOf(action, fresh);
       await beforeWrite();
-      // GitHub 接收整组归属。落盘后再查一次，避免把准备期间其他设备的修改覆盖掉。
+      // GitHub 接收整组归属。落盘后同时重查 Star 和列表，不能从空归属推断仍已标星。
+      const payload = { ticket, change };
       let allowed = false;
       try {
-        const latest = await formStep(sender, 'recheck', ticket);
+        const observed = await formStep(sender, 'recheck', ticket);
+        const latest = await completeFormSnapshot(context, request, observed);
         checkedBefore(latest, repo, login);
         if (validateFresh) await validateFresh(latest);
         compare(fresh, latest, repo, login);
+        if (prepared.fresh.needsHeader || observed.needsHeader) {
+          payload.header = { accountId: latest.account.id, itemId: latest.item.id, starred: latest.details.starred };
+        }
         // 落盘后 active 已独立于原任务，最后由 canUse 再检查原任务、权限与文档。
         allowed = await checkSource(sender, login) === request.accountId && await ensureEnabled() === true;
       } catch (error) {
@@ -398,13 +403,9 @@
       if (!allowed || !active() || signal.aborted) throw failure('not_submitted', '提交前状态或授权已失效');
       report?.('saving');
       dispatched = true;
-      const payload = { ticket, change };
-      if (prepared.fresh.needsHeader) {
-        payload.header = { accountId: fresh.account.id, itemId: fresh.item.id, starred: fresh.details.starred };
-      }
-      const receipt = await formStep(sender, 'commit', payload);
+      // 脚本失联或响应丢失并不表示没有写入。只读核验，不重发，也不换菜单写入。
+      const receipt = await formStep(sender, 'commit', payload).catch(() => null);
       if (receipt?.notSubmitted === true) throw failure('not_submitted', '提交前文档或表单已失效');
-      if (receipt?.submitted !== true) throw failure('uncertain', '表单保存结果待核对');
 
       report?.('verifying');
       let after = await formStep(sender, 'verify', request).catch(() => null);
@@ -414,7 +415,8 @@
       else if (await ensureEnabled()) after = await readSnapshot(context);
       checkedBefore(after, repo, login);
       if (!sameCollections(after.collections, fresh.collections)) throw failure('uncertain', '保存后列表目录有变化');
-      return after;
+      // 没有回执只能确认当前归属，不能据此把并发写入算作本次新增。
+      return receipt?.submitted === true ? after : { ...after, unconfirmedWrite: true };
     } finally {
       if (!dispatched) await formStep(sender, 'discard', ticket).catch(() => {});
     }

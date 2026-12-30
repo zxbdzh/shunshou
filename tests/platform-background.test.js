@@ -173,7 +173,7 @@ test('推荐、提交与移出绑定当前文档，重复提交只受理一次',
     async run(context, snapshot, action) {
       assert.equal(snapshot.item.title, 'demo/project');
       calls.push(action.type);
-      return { ok: true, record: { id: 'op', status: 'saved', collectionId: action.id } };
+      return { ok: true, record: { id: 'op', status: 'saved', canRemove: true, collectionId: action.id } };
     },
     async handle(context, account, id, verb) { calls.push(verb); return { ok: true }; }
   };
@@ -254,6 +254,9 @@ function withForm(s, mode = 'ok') {
       if (mode === 'declined') return { submitted: false };
       if (mode === 'expired') return { notSubmitted: true };
       members = request.change.type === 'add' ? ['list-11', 'list-12'] : ['list-11'];
+      if (mode === 'lostAfterSave') throw new Error('document gone');
+      if (mode === 'bodyLost') return { submitted: false };
+      if (mode === 'emptyReceipt') return;
       return { submitted: true };
     }
     if (step === 'verify' && mode === 'conflict') return { stale: true };
@@ -374,7 +377,49 @@ test('结果面板移出遇到目标列表改名，失效的历史移出权一�
   }
 });
 
-test('表单回执丢失、非成功响应、其他归属丢失都保留待核对，不能自动补写', async () => {
+test('表单已经保存但回执异常，立即只读核对，不授予移出权或学习偏好', async () => {
+  for (const mode of ['lostAfterSave', 'bodyLost', 'emptyReceipt']) {
+    const s = extension();
+    await s.configure(true);
+    const steps = withForm(s, mode);
+    await s.prepare();
+    let learned = false;
+    s.ctx.BAF.githubAI.recommend = async () => ({ ok: true, suggestions: [{ id: 'list-12' }] });
+    s.ctx.BAF.githubAI.learn = async () => { learned = true; };
+    assert.equal((await s.send({ type: 'github:recommend', requestId: 'req' })).ok, true);
+    const save = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+    const result = await s.send(save);
+    assert.equal(result.record.status, 'saved', mode);
+    assert.equal(result.record.canRemove, false);
+    assert.equal(learned, false);
+    assert.equal((await s.send(save)).code, 'stale');
+    assert.equal((await s.send({ type: 'github:remove', operationId: result.record.id })).code, 'stale');
+    assert.deepEqual(steps, ['prepare', 'recheck', 'commit', 'verify']);
+    assert.equal(s.opened.length, 1);
+    assert.deepEqual(s.calls, []);
+  }
+});
+
+test('定向移出已生效但回执丢失时按原归属确认移出，不重新提交', async () => {
+  const s = extension();
+  await s.configure(true);
+  const steps = withForm(s, 'fast');
+  await s.prepare();
+  const added = await s.send({ type: 'github:save', requestId: 'req', collectionId: 'list-12' });
+  const run = s.form;
+  s.form = async (...args) => {
+    const response = await run(...args);
+    if (args[0] === 'commit') throw new Error('lost after removal');
+    return response;
+  };
+  const remove = { type: 'github:remove', operationId: added.record.id };
+  assert.equal((await s.send(remove)).record.status, 'removed');
+  assert.equal((await s.send(remove)).code, 'stale');
+  assert.deepEqual(steps.slice(4), ['prepare', 'recheck', 'commit', 'verify']);
+  assert.equal(s.opened.length, 0);
+});
+
+test('表单写后仍是旧归属、其他归属丢失或证据冲突，保留待核对且不补写', async () => {
   for (const mode of ['lost', 'declined', 'missing', 'conflict']) {
     const s = extension();
     await s.configure(true);
@@ -383,6 +428,7 @@ test('表单回执丢失、非成功响应、其他归属丢失都保留待核�
     const request = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
     assert.equal((await s.send(request)).code, 'pending', mode);
     assert.equal(s.storage['baf_github_operation:5'][0].status, 'pending');
+    assert.deepEqual(steps, ['prepare', 'recheck', 'commit', 'verify'], mode);
     assert.equal(s.opened.length, 1, '写后明确冲突不尝试切换路径');
     assert.equal((await s.send(request)).code, 'stale');
     await s.prepare();

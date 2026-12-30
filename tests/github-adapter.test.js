@@ -373,6 +373,32 @@ test('只补仓库信息失败时不接受旧证据，不补写也不关闭被�
   }
 });
 
+test('落盘后只有复查缺少 Star 证据时，必须由全新仓库文档补齐才能提交', async () => {
+  const collections = [{ id: 'list-11', title: '目标' }];
+  const before = snapshot({ starred: true, collections });
+  for (const starred of [false, true]) {
+    const steps = [];
+    const h = harness({ header: () => {
+      steps.push('header');
+      return { account: before.account, item: before.item, details: { starred } };
+    }, form: async (step, payload) => {
+      steps.push(step);
+      if (step === 'prepare') return { ticket: 'once', fresh: before };
+      if (step === 'recheck') return { needsHeader: true, collections, membershipIds: [] };
+      if (step === 'commit') {
+        assert.deepEqual({ ...payload.header }, { accountId: '5', itemId: before.item.id, starred: true });
+        return { submitted: true };
+      }
+      if (step === 'verify') return { ...before, membershipIds: ['list-11'] };
+    } });
+    const writing = mutate(h, before, { type: 'add', id: 'list-11' }, async () => { steps.push('persist'); });
+    if (starred) assert.deepEqual([...(await writing).membershipIds], ['list-11']);
+    else await assert.rejects(writing, e => e.code === 'not_submitted');
+    assert.deepEqual(steps, ['prepare', 'persist', 'recheck', 'header', ...(starred ? ['commit', 'verify'] : ['discard'])]);
+    assert.equal(h.writesLive.length, 0);
+  }
+});
+
 test('表单不可用只在写前回到自有页；写后核验不可用仅补读一次', async () => {
   const collections = [{ id: 'list-11', title: '工具' }];
   const before = snapshot({ collections, starred: true });
@@ -401,22 +427,31 @@ test('表单不可用只在写前回到自有页；写后核验不可用仅补�
 
 test('表单准备后若目录、账号或权限变化，不提交也不换路径', async () => {
   const before = snapshot({ starred: true, collections: [{ id: 'list-11', title: '工具' }] });
-  for (const mode of ['changed', 'account', 'revoked', 'cancel', 'stale']) {
+  for (const mode of ['changed', 'joinedAfterPersist', 'starLost', 'account', 'revoked', 'cancel', 'stale']) {
     const steps = [];
     const h = harness({ form: async step => {
       steps.push(step);
       if (mode === 'stale') return { stale: true };
       if (mode === 'cancel') h.abort();
-      if (step === 'recheck') return before;
+      if (step === 'recheck') {
+        if (mode === 'joinedAfterPersist') return { ...before, membershipIds: ['list-11'] };
+        if (mode === 'starLost') return { ...before, details: { starred: false } };
+        return before;
+      }
       return { ticket: 'once', fresh: mode === 'changed' ? { ...before, membershipIds: ['list-11'] } : before };
     } });
     await assert.rejects(mutate(h, before, { type: 'add', id: 'list-11' }, async () => {
+      steps.push('persist');
       if (mode === 'account') h.account = '9';
       if (mode === 'revoked') h.allowWrite = false;
     }), e => ['stale', 'not_submitted', 'aborted'].includes(e.code));
     assert.equal(h.opened.length, 0);
     assert.equal(steps.includes('commit'), false);
     if (mode !== 'stale') assert.equal(steps.at(-1), 'discard');
+    if (mode === 'joinedAfterPersist' || mode === 'starLost') {
+      assert.deepEqual(steps, ['prepare', 'persist', 'recheck', 'discard']);
+      assert.equal(h.writesLive.length, 0);
+    }
   }
 });
 

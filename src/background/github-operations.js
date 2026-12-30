@@ -293,7 +293,7 @@
           remove: verdict.status !== 'removed',
           // 移出没有生效时保留原来的新增凭据，核对后还能重新发起。
           canRemove: verdict.status === 'removed' ? false : attempt.canRemove === true }
-      : { ...attempt, ...verdict, canRemove: verdict.status === 'saved' };
+      : { ...attempt, ...verdict, canRemove: verdict.status === 'saved' && !after.unconfirmedWrite };
     try {
       await store(accountId, next);
     } catch {
