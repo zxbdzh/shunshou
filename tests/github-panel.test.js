@@ -211,6 +211,28 @@ test('不可信点击不提交，真实点击只发一次 github:save', async ()
   assert.ok(ctx.calls.update > 0, '状态变化经过共用面板 update');
 });
 
+test('AI 提议的新列表只预填草稿，用户改名并确认私密后才发新建请求', async () => {
+  const ctx = setup({ 'github:recommend': { ok: true, suggestions: [], newTitle: '开源工具' } });
+  ctx.panel.show({ ...snapshot({ starred: true }), canRecommend: true });
+  await flush();
+  buttonByText(ctx.body(), '用「开源工具」新建').dispatch('click', { isTrusted: true });
+  const input = inputAnywhere(ctx, '新建列表名称');
+  assert.equal(input.value, '开源工具');
+  assert.equal(ctx.sent.length, 1);
+  input.value = '开源资料';
+  input.dispatch('input');
+  const box = findAll(ctx.dock(), n => n.tagName === 'INPUT' && n.type === 'checkbox')[0];
+  assert.equal(box.checked, false);
+  box.checked = true;
+  box.dispatch('change');
+  assert.equal(ctx.sent.some(m => m.type === 'github:save'), false);
+  buttonByText(ctx.dock(), '新建私密列表「开源资料」').dispatch('click', { isTrusted: true });
+  await flush();
+  assert.deepEqual(ctx.sent.filter(m => m.type === 'github:save'), [
+    { type: 'github:save', requestId: 'req-1', create: { title: '开源资料', isPrivate: true } }
+  ]);
+});
+
 test('新建提交带 create 载荷，默认公开', async () => {
   const ctx = setup({ 'github:save': { ok: false, error: 'GitHub 没有完成这次写入。', code: 'failed' } });
   ctx.panel.show(snapshot());
