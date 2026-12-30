@@ -4,7 +4,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
 
-const source = readFileSync(new URL('../src/platforms/github/repository.js', import.meta.url), 'utf8');
+const source = ['details.js', 'repository.js'].map(file =>
+  readFileSync(new URL('../src/platforms/github/' + file, import.meta.url), 'utf8')).join('\n');
 
 const REPO = 'octocat/hello-world';
 const LOGIN = 'octocat';
@@ -74,7 +75,7 @@ function select(root, selector) {
     [SELECT.listbox]: node => node.tagName === 'UL' && node.getAttribute('role') === 'listbox' &&
       node.getAttribute('aria-multiselectable') === 'true',
     'svg.octicon-star, svg.octicon-star-fill': node => node.tagName === 'SVG' &&
-      ['octicon-star', 'octicon-star-fill'].includes(node.getAttribute('class')),
+      (node.getAttribute('class') || '').split(/\s+/).some(c => c === 'octicon-star' || c === 'octicon-star-fill'),
     '*': () => true,
     button: node => node.tagName === 'BUTTON',
     'input[type="text"]': node => node.tagName === 'INPUT' && node.getAttribute('type') === 'text',
@@ -151,6 +152,9 @@ function setup(config = {}) {
   if (config.nwo !== null) putMeta('octolytics-dimension-repository_nwo', config.nwo ?? repo);
   if (config.isPublic !== null) putMeta('octolytics-dimension-repository_public', config.isPublic ?? 'true');
   if (config.repoId !== null) putMeta('octolytics-dimension-repository_id', config.repoId ?? '1296269');
+  for (const name of config.extraNames || []) putMeta('octolytics-dimension-repository_nwo', name);
+  for (const id of config.extraIds || []) putMeta('octolytics-dimension-repository_id', id);
+  for (const flag of config.extraPublic || []) putMeta('octolytics-dimension-repository_public', flag);
 
   const toggle = element('button', { 'data-testid': 'star-dropdown-button', 'aria-haspopup': 'dialog' }, [], clicked);
   if (config.loading !== null) toggle.attributes['data-loading'] = config.loading ?? 'false';
@@ -163,8 +167,8 @@ function setup(config = {}) {
     'aria-label': config.starLabel ?? `${starred ? 'Unstar' : 'Star'} ${repo}`
   }, [], clicked);
   if (config.starIcon) {
-    star.attributes['data-telemetry-action'] = 'repo.header.toggle_star';
-    star.children.push(element('svg', { class: config.starIcon }));
+    star.attributes['data-telemetry-action'] = config.telemetry ?? 'repo.header.toggle_star';
+    for (const icon of [config.starIcon].flat()) star.children.push(element('svg', { class: icon }));
   }
   if (config.pressed !== undefined) star.attributes['aria-pressed'] = config.pressed;
   const aboutNode = element('div', { 'data-testid': 'repo-description' });
@@ -339,6 +343,7 @@ function setup(config = {}) {
     querySelectorAll(selector) {
       const meta = /^meta\[name="(.+)"\]$/.exec(selector);
       if (meta) return metas.filter(node => node.getAttribute('name') === meta[1]);
+      if (selector === 'meta[property="og:url"]') return (config.shareUrls || []).map(content => element('meta', { content }));
       if (selector.includes('repo-visibility-label')) return config.label ? [{ textContent: config.label }] : [];
       if (selector === SELECT.toggle) return config.toggle === false ? [] : extraToggle ? [toggle, extraToggle] : [toggle];
       if (selector === SELECT.star) return config.star === false ? [] : config.extraStar ? [star, star] : [star];
@@ -377,6 +382,7 @@ function setup(config = {}) {
     setTimeout: clock.setTimeout,
     clearTimeout: clock.clearTimeout,
     Date: { now: clock.now },
+    performance: { now: clock.now },
     Event,
     KeyboardEvent,
     MutationObserver,
@@ -438,6 +444,44 @@ async function rejected(config, request, code) {
   assert.equal(outcome.error.code, code);
   return { page, error: outcome.error };
 }
+
+test('QuickPane：仓库标识重复但值一致，或名称缺失且分享地址可核对时能读取', async () => {
+  const repo = 'zxbdzh/QuickPane';
+  const repoId = '1350115135';
+  for (const patch of [
+    { extraNames: [repo], extraIds: [repoId] },
+    { extraNames: [repo], extraIds: [repoId], isPublic: 'true', extraPublic: ['true'] },
+    { nwo: null, shareUrls: [`https://github.com/${repo}`] }
+  ]) {
+    const page = setup({ repo, repoId, isPublic: null, label: '公共', ...patch,
+      lists: [{ id: '11', name: '工具', selected: false }] });
+    const { value, error } = await run(page, { repo, login: LOGIN });
+    assert.equal(error?.code, undefined);
+    assert.equal(value.item.id, repoId);
+    assert.equal(value.item.title, repo);
+    assert.deepEqual(page.clicked, [page.toggle]);
+  }
+});
+
+test('仓库名称缺失、编号冲突或分享地址不可信时不能点菜单', async () => {
+  const url = `https://github.com/${REPO}`;
+  for (const [patch, code] of [
+    [{ nwo: null }, 'repo_identity_missing'],
+    [{ nwo: null, shareUrls: [url + '-other'] }, 'repo_mismatch'],
+    [{ nwo: null, shareUrls: [url, 'https://example.com/'] }, 'repo_identity_conflict'],
+    [{ nwo: null, shareUrls: [url], repoId: null }, 'identity_unknown'],
+    [{ nwo: null, shareUrls: [url], isPublic: 'false' }, 'not_public'],
+    [{ nwo: 'other/repo', shareUrls: [url] }, 'repo_mismatch'],
+    [{ extraNames: ['other/repo'], shareUrls: [url] }, 'repo_identity_conflict'],
+    [{ extraIds: ['42'] }, 'repo_identity_conflict'],
+    [{ label: '公共', extraPublic: ['false'] }, 'not_public'],
+    [{ label: '公共', extraPublic: [''] }, 'not_public'],
+    [{ label: '专用', extraPublic: ['true'] }, 'not_public']
+  ]) {
+    const { page } = await rejected(patch, { repo: REPO, login: LOGIN }, code);
+    assert.equal(page.clicked.length, 0);
+  }
+});
 
 test('读取公开仓库的列表、归属和 Star 状态，只展开一次菜单', async () => {
   const page = setup({ lists: [
@@ -521,8 +565,14 @@ test('汉化插件的标星和取消标星必须匹配当前仓库，状态矛�
 
 test('「星标」文案模糊时只接受原生按钮的明确图标，仓库名和状态不能冲突', async () => {
   const request = { repo: REPO, login: LOGIN };
-  for (const [starIcon, starred] of [['octicon-star', false], ['octicon-star-fill', true]]) {
-    const page = setup({ starIcon, starLabel: '星标 ' + REPO,
+  for (const [starIcon, starLabel, starred] of [
+    ['octicon octicon-star', '星标 0', false],
+    ['octicon octicon-star', '星标 ' + REPO, false],
+    ['octicon octicon-star', '', false],
+    ['octicon octicon-star-fill starredIcon', '已加星标 1', true],
+    ['octicon octicon-star-fill', '星标 ' + REPO, true]
+  ]) {
+    const page = setup({ starIcon, starLabel,
       lists: [{ id: '11', name: '工具', selected: starred }] });
     const { value, error } = await run(page, request);
     assert.equal(error, undefined);
@@ -530,6 +580,22 @@ test('「星标」文案模糊时只接受原生按钮的明确图标，仓库�
   }
   await rejected({ starIcon: 'octicon-star', starLabel: '星标 other/repo' }, request, 'star_state_unknown');
   await rejected({ starIcon: 'octicon-star', starLabel: '星标 ' + REPO, pressed: 'true' }, request, 'star_state_unknown');
+});
+
+test('图标不能覆盖仓库冲突、矛盾状态或不确定的原生控件', async () => {
+  const request = { repo: REPO, login: LOGIN };
+  for (const patch of [
+    { starLabel: 'Star other/repo' },
+    { starLabel: '为 other/repo 加星' },
+    { starLabel: 'Unstar ' + REPO },
+    { starIcon: 'octicon-star-fill octicon-star' },
+    { starIcon: ['octicon-star-fill', 'octicon-star'] },
+    { telemetry: 'other.action' }
+  ]) {
+    const { page } = await rejected({ starLabel: '星标 0', starIcon: 'octicon-star', ...patch },
+      request, 'star_state_unknown');
+    assert.equal(page.clicked.length, 0);
+  }
 });
 
 test('名称被本地化且没有机器可读状态时拒绝', async () => {
@@ -602,6 +668,30 @@ test('位置标记重复或越界时拒绝', async () => {
   ] }, { repo: REPO, login: LOGIN }, 'list_unknown');
 });
 
+test('菜单内容变化满 600ms 即继续，不再等下一个轮询周期', async () => {
+  const page = setup({ lists: [{ id: '11', name: '示例', selected: false }] });
+  let completedAt;
+  const read = page.read({ repo: REPO, login: LOGIN }).then(value => {
+    completedAt = page.clock.now();
+    return value;
+  });
+  const advance = async ms => {
+    await page.clock.advance(ms);
+    for (let i = 0; i < 12; i++) await null;
+  };
+  await advance(0);
+  await advance(120);
+  page.option('11').attributes['aria-selected'] = 'true';
+  page.notify();
+  await advance(599);
+  assert.equal(completedAt, undefined);
+  await advance(1);
+  await advance(480);
+  assert.equal(completedAt, 720);
+  assert.deepEqual([...(await read).membershipIds], ['11']);
+  assert.equal(page.clicked.length, 1);
+});
+
 test('菜单延迟出现时按 DOM 变化事件等到加载完成再读', async () => {
   const page = setup({ autoMenu: false, lists: [{ id: '11', name: '下载工具', selected: true }] });
   page.clock.setTimeout(() => page.showMenu(), 3000);
@@ -626,6 +716,40 @@ test('data-loading 未变成 false 时不点击', async () => {
     const { page } = await rejected({ loading }, { repo: REPO, login: LOGIN }, 'page_not_ready');
     assert.equal(page.clicked.length, 0);
   }
+});
+
+test('只补仓库信息时解析完成即可读取，不开菜单、不提取正文、不建立写入会话', async () => {
+  const page = setup({ readyState: 'loading', starred: true, autoMenu: false, loading: 'true' });
+  const request = { repo: REPO, login: LOGIN, headerOnly: true, itemId: '1296269', accountId: '7' };
+  const reading = page.read(request);
+  await page.clock.advance(50);
+  page.setReadyState('interactive');
+  const { value, error } = await settle(page, reading);
+  assert.equal(error, undefined);
+  assert.equal(value.account.id, '7');
+  assert.equal(value.item.id, request.itemId);
+  assert.deepEqual({ ...value.details }, { starred: true });
+  assert.notEqual(value.complete, true);
+  assert.equal(value.collections, undefined);
+  assert.deepEqual(page.clicked, []);
+  const write = await runWrite(page, { ...request, action: { type: 'add', id: 'list-1' },
+    expected: { starred: true, collections: [{ id: 'list-1', title: '目标' }], membershipIds: [] } });
+  assert.equal(write.error?.code, 'page_changed');
+  assert.deepEqual(page.clicked, []);
+});
+
+test('只补仓库信息同样拒绝换号、错仓、非公开与中途接管', async () => {
+  const request = { repo: REPO, login: LOGIN, headerOnly: true, itemId: '1296269', accountId: '7' };
+  for (const config of [{ actor: '8' }, { repoId: '456' }, { isPublic: 'false' }, { hidden: false }]) {
+    const page = setup({ ...config, starred: true, readyState: 'interactive' });
+    const { error } = await run(page, request);
+    assert.ok(['page_changed', 'not_public', 'not_hidden'].includes(error?.code), JSON.stringify(config));
+    assert.deepEqual(page.clicked, []);
+  }
+  const page = setup({ starred: true, readyState: 'loading' });
+  const reading = page.read(request);
+  page.setVisible();
+  assert.equal((await settle(page, reading)).error?.code, 'not_hidden');
 });
 
 test('服务端 HTML 提前给出 data-loading=false 时，加载完成前不能消耗下拉点击', async () => {
@@ -778,7 +902,7 @@ test('加入列表前核对完整快照，只点一次目标选项，保存后 S
       collections: read.value.collections, membershipIds: read.value.membershipIds }
   });
   assert.equal(outcome.error, undefined);
-  assert.deepEqual(JSON.parse(JSON.stringify(outcome.value)), { submitted: true });
+  assert.equal(outcome.value.submitted, true);
   assert.equal(option.getAttribute('aria-selected'), 'true');
   assert.equal(page.clicked.filter(node => node.tagName === 'LI').length, 1);
   assert.equal(page.star.getAttribute('aria-label'), `Unstar ${REPO}`);
@@ -822,7 +946,7 @@ test('首次收藏和已 Star 追加都会在原生选中与 Star 事件后推�
     for (let i = 0; i < 12; i++) await null;
     assert.equal(submitted, true);
     assert.equal(page.clicked.filter(node => node.tagName === 'LI').length, 1);
-    await writing;
+    assert.equal((await writing).starWaitMs, starred ? 0 : 41);
   }
 });
 

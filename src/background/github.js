@@ -125,6 +125,7 @@
     Object.assign(context, { active, signal: controller.signal, ensureEnabled: canUse });
     if (fromResult) {
       if (job.handling) return stale;
+      context.panelSnapshot = snapshot;
       job.handling = true;
       try {
         return await BAF.githubOperations.handle(context, snapshot.account, message.operationId, message.type.slice(7));
@@ -160,12 +161,19 @@
       const token = BAF.githubCatalog.generation;
       context.rememberCatalog = fresh => BAF.githubCatalog.remember(fresh, token).catch(() => {});
     }
+    // 进度只回给发起保存的文档，面板关闭或消息送达失败都不能中断写后核对。
+    context.report = stage => {
+      if (!active()) return;
+      chrome.tabs.sendMessage(sender.tab.id, { type: 'github:saveProgress', requestId: job.requestId,
+        accountId: snapshot.account.id, repo: snapshot.item.title, stage },
+        { documentId: job.documentId }).catch(() => {});
+    };
     const response = await BAF.githubOperations.run(context, snapshot, action);
     const record = response.record;
     job.operationId = record?.id;
     // 提交权已提前消费，操作结果以历史和回读为准；补记操作号失败不能把已保存误报成未提交。
     if (active() && record?.id) await persist(sender.tab.id, job).catch(() => {});
-    if (record?.status === 'saved' && job.recommendation?.suggestions?.length) {
+    if (record?.status === 'saved' && record.canRemove && job.recommendation?.suggestions?.length) {
       await BAF.githubAI.learn(snapshot, job.recommendation, record.collectionId).catch(() => {});
     }
     return response;

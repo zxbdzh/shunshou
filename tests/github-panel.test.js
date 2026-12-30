@@ -211,6 +211,28 @@ test('不可信点击不提交，真实点击只发一次 github:save', async ()
   assert.ok(ctx.calls.update > 0, '状态变化经过共用面板 update');
 });
 
+test('AI 提议的新列表只预填草稿，用户改名并确认私密后才发新建请求', async () => {
+  const ctx = setup({ 'github:recommend': { ok: true, suggestions: [], newTitle: '开源工具' } });
+  ctx.panel.show({ ...snapshot({ starred: true }), canRecommend: true });
+  await flush();
+  buttonByText(ctx.body(), '用「开源工具」新建').dispatch('click', { isTrusted: true });
+  const input = inputAnywhere(ctx, '新建列表名称');
+  assert.equal(input.value, '开源工具');
+  assert.equal(ctx.sent.length, 1);
+  input.value = '开源资料';
+  input.dispatch('input');
+  const box = findAll(ctx.dock(), n => n.tagName === 'INPUT' && n.type === 'checkbox')[0];
+  assert.equal(box.checked, false);
+  box.checked = true;
+  box.dispatch('change');
+  assert.equal(ctx.sent.some(m => m.type === 'github:save'), false);
+  buttonByText(ctx.dock(), '新建私密列表「开源资料」').dispatch('click', { isTrusted: true });
+  await flush();
+  assert.deepEqual(ctx.sent.filter(m => m.type === 'github:save'), [
+    { type: 'github:save', requestId: 'req-1', create: { title: '开源资料', isPrivate: true } }
+  ]);
+});
+
 test('新建提交带 create 载荷，默认公开', async () => {
   const ctx = setup({ 'github:save': { ok: false, error: 'GitHub 没有完成这次写入。', code: 'failed' } });
   ctx.panel.show(snapshot());
@@ -226,6 +248,32 @@ test('新建提交带 create 载荷，默认公开', async () => {
   assert.match(ctx.text(), /没有完成这次写入/);
   assert.equal(buttonByText(ctx.body(), '重试'), null, '消费过的请求不得重放');
   assert.ok(buttonByText(ctx.body(), '重新读取'));
+});
+
+test('保存时底栏展示真实阶段，迟到进度不回退、不能重发或盖过结果', async () => {
+  let respond;
+  const ctx = setup({ 'github:save': () => new Promise(resolve => { respond = resolve; }) });
+  ctx.panel.show(snapshot());
+  findAll(ctx.body(), node => node.tagName === 'LI')[1].dispatch('click', { isTrusted: true });
+  const submit = buttonByText(ctx.dock(), 'Star 并加入');
+  submit.dispatch('click', { isTrusted: true });
+  await flush();
+  assert.match(textOf(ctx.dock()), /1\/3.*核对收藏位置/);
+  const updates = ctx.calls.update;
+  ctx.panel.progress('saving');
+  assert.match(textOf(ctx.dock()), /2\/3.*保存到 GitHub/);
+  ctx.panel.progress('verifying');
+  ctx.panel.progress('saving');
+  submit.dispatch('click', { isTrusted: true });
+  assert.match(textOf(ctx.dock()), /3\/3.*核对保存结果/);
+  assert.equal(ctx.calls.update, updates);
+  assert.equal(ctx.sent.length, 1);
+  respond({ ok: true, record: { id: 'op', title: '开发工具', status: 'saved' } });
+  await flush();
+  ctx.panel.progress('saving');
+  assert.match(ctx.text(), /已加入「开发工具」/);
+  assert.match(ctx.text(), /已 Star/);
+  assert.doesNotMatch(ctx.text(), /正在保存|未 Star/);
 });
 
 test('待核对只能核对，不提供重试写入', async () => {

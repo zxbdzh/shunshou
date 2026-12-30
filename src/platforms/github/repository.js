@@ -24,8 +24,6 @@
   const SETTLE_MS = 600;
   // 写入后等待原生保存结束的总时限，覆盖菜单关闭、Star 更新和新列表提交。
   const WRITE_TIMEOUT = 12000;
-  // README 只保留文字介绍：代码、图片和徽章不是用途数据。
-  const SKIP_TEXT = new Set(['PRE', 'CODE', 'IMG', 'SVG', 'PICTURE', 'VIDEO', 'SCRIPT', 'STYLE']);
 
   const REPO = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}\/[A-Za-z0-9._-]{1,100}$/;
   const LOGIN = /^[A-Za-z0-9][A-Za-z0-9-]{0,38}$/;
@@ -46,15 +44,19 @@
     throw error;
   }
 
-  async function waitFor(check, timeout, code, message) {
-    const immediate = check();
-    if (immediate) return immediate;
+  async function waitFor(check, timeout, code, message, stableMs = 0, root = document) {
+    if (!stableMs) {
+      const immediate = check();
+      if (immediate) return immediate;
+    }
     return new Promise((resolve, reject) => {
       const observer = new MutationObserver(changed);
+      let previous, stableTimer;
       const timer = setTimeout(() => finish(reject, Object.assign(new Error(message), { code })), timeout);
       function finish(done, value) {
         observer.disconnect();
         clearTimeout(timer);
+        clearTimeout(stableTimer);
         document.removeEventListener('readystatechange', changed);
         document.removeEventListener('visibilitychange', changed);
         done(value);
@@ -62,14 +64,23 @@
       function changed() {
         try {
           const value = check();
-          if (value) finish(resolve, value);
+          if (!stableMs) {
+            if (value) finish(resolve, value);
+            return;
+          }
+          // 只在目标内容改变时重新计时，页面其他动画或更新不延长等待。
+          if (value === previous) return;
+          previous = value;
+          clearTimeout(stableTimer);
+          if (value) stableTimer = setTimeout(() => finish(resolve, value), stableMs);
         } catch (error) {
           finish(reject, error);
         }
       }
-      observer.observe(document, { subtree: true, childList: true, attributes: true, characterData: true });
+      observer.observe(root, { subtree: true, childList: true, attributes: true, characterData: true });
       document.addEventListener('readystatechange', changed);
       document.addEventListener('visibilitychange', changed);
+      if (stableMs) changed();
     });
   }
   function meta(name) {
@@ -77,6 +88,14 @@
     const nodes = document.querySelectorAll(`meta[name="${name}"]`);
     if (nodes.length !== 1) return null;
     return (nodes[0].getAttribute('content') || '').trim() || null;
+  }
+
+  // 只合并内容一致的仓库标识；账号和公开状态仍沿用各自的严格校验。
+  function repositoryField(selector) {
+    const values = new Set([...document.querySelectorAll(selector)].map(node =>
+      (node.getAttribute('content') || '').trim().toLowerCase()));
+    if (values.size > 1) fail('repo_identity_conflict', '页面中的仓库标识互相冲突');
+    return values.values().next().value;
   }
 
   function assertHidden() {
@@ -90,20 +109,24 @@
     // 只认后台构造的仓库首页；改名、站内跳转或重定向后的地址都不符。
     if (location.href !== `https://github.com/${target.repo}`) fail('page_changed', '仓库地址与请求不一致');
     if (meta('user-login') !== target.login) fail('account_mismatch', '登录账号与来源不一致');
-    if ((meta('octolytics-dimension-repository_nwo') || '').toLowerCase() !== target.repo.toLowerCase()) {
-      fail('repo_mismatch', '仓库名称与请求不一致');
+    const name = repositoryField('meta[name="octolytics-dimension-repository_nwo"]');
+    if (name) {
+      if (name !== target.repo.toLowerCase()) fail('repo_mismatch', '仓库名称与请求不一致');
+    } else {
+      // 只在缺少名称时使用页面声明的完整分享地址，不能用地址栏自己证明自己。
+      const share = repositoryField('meta[property="og:url"]');
+      if (!share) fail('repo_identity_missing', '缺少仓库名称和分享地址');
+      if (share !== location.href.toLowerCase()) fail('repo_mismatch', '仓库分享地址与请求不一致');
     }
-    // 当前仓库页只有标题旁的可见性标记，未知语言或标记冲突时拒绝。
-    if (document.querySelectorAll('meta[name="octolytics-dimension-repository_public"]').length > 1) {
-      fail('not_public', '无法确认公开状态');
-    }
-    const flag = meta('octolytics-dimension-repository_public');
+    // 公开标记可能和仓库名称、编号一起重复。任意一份为空、私有或未知都不能放行。
+    const flags = document.querySelectorAll('meta[name="octolytics-dimension-repository_public"]');
     const labels = document.querySelectorAll('#repo-title-component [data-testid="repo-visibility-label"]');
-    if ((flag !== null && flag !== 'true') || (!flag && !labels.length) || labels.length > 1 ||
+    if ([...flags].some(flag => flag.getAttribute('content')?.trim() !== 'true') ||
+        (!flags.length && !labels.length) || labels.length > 1 ||
         (labels.length && !['Public', '公开', '公共', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) {
       fail('not_public', '只读取公开仓库');
     }
-    const repoId = meta('octolytics-dimension-repository_id');
+    const repoId = repositoryField('meta[name="octolytics-dimension-repository_id"]');
     if (!/^\d+$/.test(repoId || '')) fail('identity_unknown', '无法确认仓库稳定编号');
     if (target.itemId && (repoId !== target.itemId || (meta('octolytics-actor-id') || 'github:' + target.login) !== target.accountId)) {
       fail('page_changed', '账号或仓库在操作中变化');
@@ -111,7 +134,7 @@
     return repoId;
   }
 
-  // 汉化插件也会改 aria-label。只认带完整仓库路径的明确动作，单独的「星标」不能判定状态。
+  // 汉化可能改写或移除 aria-label。若按钮仍指向具体仓库，图标不能覆盖仓库冲突。
   function starredOf(star, repo) {
     const label = (star.getAttribute('aria-label') || '').trim();
     const byLabel = label === `Star ${repo}` || label === `标星 ${repo}` ? false
@@ -122,13 +145,19 @@
       fail('star_state_unknown', 'Star 按钮名称与按下状态矛盾');
     }
     let starred = byLabel ?? byPressed;
-    // 「星标」既可能是动作也可能是状态。只有已核实的 GitHub 原生按钮可用空心/实心图标补证。
-    if ((label === '星标' || label === `星标 ${repo}`) &&
-        star.getAttribute('data-telemetry-action') === 'repo.header.toggle_star') {
+    const paths = label.match(/[a-z0-9][a-z0-9-]*\/[a-z0-9._-]+/gi);
+    if (paths?.some(path => path.toLowerCase() !== repo.toLowerCase())) {
+      fail('star_state_unknown', 'Star 按钮名称与当前仓库不一致');
+    }
+    // 仅用仓库头部原生按钮的唯一空心或实心图标补证，旁边的数量与个人状态无关。
+    if (star.getAttribute('data-telemetry-action') === 'repo.header.toggle_star') {
       const icons = star.querySelectorAll('svg.octicon-star, svg.octicon-star-fill');
+      if (icons.length > 1) fail('star_state_unknown', 'Star 按钮包含多个星标图标');
       if (icons.length === 1) {
-        const filled = icons[0].getAttribute('class').split(/\s+/).includes('octicon-star-fill');
-        if (starred !== null && starred !== filled) fail('star_state_unknown', 'Star 图标与按下状态矛盾');
+        const classes = icons[0].getAttribute('class').split(/\s+/);
+        const filled = classes.includes('octicon-star-fill');
+        if (filled && classes.includes('octicon-star')) fail('star_state_unknown', 'Star 图标状态冲突');
+        if (starred !== null && starred !== filled) fail('star_state_unknown', 'Star 图标与按钮状态矛盾');
         starred = filled;
       }
     }
@@ -136,28 +165,28 @@
     return starred;
   }
 
-  function action(target) {
+  function action(target, headerOnly = false) {
     const toggles = [...document.querySelectorAll(SELECT.toggle)];
     if (toggles.length > 1) fail('action_unknown', '仓库操作区不唯一');
     if (document.readyState === 'loading') return null;
     const toggle = toggles[0];
-    if (!toggle || toggle.isConnected !== true) return null;
-    // 初始 HTML 也可能有 data-loading=false，它只能排除仍在加载的按钮。
-    if (toggle.getAttribute('data-loading') !== 'false') return null;
+    // 补证不触碰下拉按钮，不等待它完成加载；实际菜单操作仍要求可用。
+    if (!headerOnly && (!toggle?.isConnected || toggle.getAttribute('data-loading') !== 'false')) return null;
     const stars = [...document.querySelectorAll(SELECT.star)];
     if (stars.length > 1) fail('action_unknown', '仓库星标按钮不唯一');
     const star = stars[0];
     if (!star || star.isConnected !== true) return null;
+    if (headerOnly && (star.getAttribute('aria-busy') === 'true' || star.getAttribute('data-loading') === 'true')) return null;
     return { toggle, starred: starredOf(star, target.repo) };
   }
 
-  function ready(target) {
+  function ready(target, headerOnly) {
     return waitFor(() => {
       assertHidden();
-      // 实测 interactive 和 DOMContentLoaded 时下拉事件可能还未绑定，过早的唯一一次点击会丢失。
-      if (document.readyState !== 'complete') return null;
+      // 只读仓库头可在 HTML 解析后开始，操作下拉仍要等事件绑定完成。
+      if (document.readyState !== 'complete' && !(headerOnly && document.readyState === 'interactive')) return null;
       const repoId = assertPage(target);
-      const state = action(target);
+      const state = action(target, headerOnly);
       return state && { repoId, ...state };
     }, PAGE_TIMEOUT, 'page_not_ready', '仓库页操作区未就绪');
   }
@@ -201,6 +230,7 @@
       option.getAttribute('data-id') || '',
       option.getAttribute('aria-selected') || '',
       option.getAttribute('aria-labelledby') || option.getAttribute('aria-label') || '',
+      nameOf(option),
       option.getAttribute('aria-setsize') || '',
       option.getAttribute('aria-posinset') || ''
     ].join('\u0000'));
@@ -213,18 +243,17 @@
 
   // 600ms 稳定只能说明渲染已静止，不能单独证明目录完整；完整性由 checkStructure 和总数标记判断。
   async function settledMenu(target, toggle) {
-    const deadline = Date.now() + MENU_TIMEOUT;
-    let previous = null;
-    for (;;) {
+    const dialog = dialogFor(toggle);
+    if (!dialog) fail('menu_unknown', '列表菜单已关闭');
+    await waitFor(() => {
       assertPage(target);
-      const dialog = dialogFor(toggle);
-      if (!dialog) fail('menu_unknown', '列表菜单已关闭');
-      const current = signature(dialog);
-      if (current === previous && !busy(dialog)) return dialog;
-      previous = current;
-      if (Date.now() >= deadline) fail('menu_unknown', '列表菜单未加载完成');
-      await pause(SETTLE_MS);
-    }
+      if (dialogFor(toggle) !== dialog) fail('menu_unknown', '列表菜单已变化');
+      if (dialog.querySelector(SELECT.alert)) fail('menu_unknown', '列表菜单显示错误');
+      return busy(dialog) ? null : signature(dialog);
+    }, MENU_TIMEOUT, 'menu_unknown', '列表菜单未加载完成', SETTLE_MS, dialog);
+    // 只监听菜单内部变化；整块菜单被换掉时，旧节点不能作为当前结果。
+    if (dialogFor(toggle) !== dialog) fail('menu_unknown', '列表菜单已变化');
+    return dialog;
   }
 
   function nameOf(option) {
@@ -350,25 +379,6 @@
       if (selected === 'true') membershipIds.push(id);
     }
     return { collections, membershipIds };
-  }
-  // README 只取可见文字：跳过代码块、图片和徽章，限制在 800 字以内。
-  function textOf(node) {
-    if (!node || SKIP_TEXT.has(node.tagName)) return '';
-    if (node.hidden || node.getAttribute?.('aria-hidden') === 'true') return '';
-    // 混有行内链接的段落仍保留文字节点，不能只遍历元素子节点。
-    const children = Array.from(node.childNodes || node.children || []);
-    const raw = children.length ? children.map(textOf).join(' ') : node.textContent || '';
-    return raw.replace(/\s+/g, ' ').trim();
-  }
-
-  function repositoryDetails(starred) {
-    return {
-      starred,
-      about: textOf(document.querySelector('[data-testid="repo-description"]')),
-      topics: [...new Set([...document.querySelectorAll('a.topic-tag')].map(textOf).filter(Boolean))],
-      language: textOf(document.querySelector('[itemprop="programmingLanguage"]')),
-      readme: textOf(document.querySelector('#readme article, article.markdown-body')).slice(0, 800)
-    };
   }
 
   function sameCollections(actual, expected) {
@@ -546,12 +556,10 @@
       if (dialogFor(session.toggle) !== session.dialog) fail('unconfirmed', '列表菜单在保存前变化');
       pressEscape(selected);
       await waitMenuClosed(target, session.toggle);
-      if (change.type === 'add') {
-        await waitStarred(target, true);
-      } else {
-        await waitStarred(target, expected.starred);
-      }
-      return { submitted: true };
+      // 菜单关闭后 GitHub 已开始保存。首次 Star 的状态变化与提交缓冲可同时等待。
+      const closedAt = performance.now();
+      await waitStarred(target, change.type === 'add' || expected.starred);
+      return { submitted: true, starWaitMs: performance.now() - closedAt };
     }
 
     if (change.type === 'create') {
@@ -571,10 +579,23 @@
     const login = request?.login;
     if (typeof repo !== 'string' || !REPO.test(repo) || /(^|\/)\.{1,2}$/.test(repo)) fail('bad_input', '仓库标识不合法');
     if (typeof login !== 'string' || !LOGIN.test(login)) fail('bad_input', '账号标识不合法');
+    const headerOnly = request.headerOnly === true;
     const target = { repo, login };
-
-    const state = await ready(target);
+    if (headerOnly) {
+      if (!/^[1-9]\d*$/.test(request.itemId) || !/^[1-9]\d*$/.test(request.accountId)) fail('identity_unknown', '缺少核对编号');
+      target.itemId = request.itemId;
+      target.accountId = request.accountId;
+    }
+    const state = await ready(target, headerOnly);
     const actor = meta('octolytics-actor-id');
+    if (headerOnly) {
+      // 不点菜单，不给写入建立会话。只返回新文档给出的证据。
+      if (assertPage(target) !== state.repoId || action(target, true)?.starred !== state.starred) {
+        fail('page_changed', '读取期间仓库状态已变化');
+      }
+      return { account: { id: actor, name: login }, item: { id: state.repoId, title: repo, kind: 'repository' },
+        details: { starred: state.starred } };
+    }
     await openMenu(target, state);
     const dialog = await settledMenu(target, state.toggle);
     const snapshot = lists(dialog);
@@ -584,7 +605,8 @@
     if (!finalState || finalState.toggle !== state.toggle || finalId !== state.repoId || finalState.starred !== state.starred) {
       fail('page_changed', '仓库在读取过程中变化');
     }
-    const details = repositoryDetails(finalState.starred);
+    // 写前、写后只核对收藏状态，不重复遍历 README 和主题。
+    const details = request.stateOnly ? { starred: finalState.starred } : globalThis.BAF.githubDetails(finalState.starred);
     session = {
       repo, login, repoId: finalId, accountId: actor || 'github:' + login,
       toggle: finalState.toggle, dialog,

@@ -260,8 +260,9 @@
       after = await adapter.mutate(independence(context, attempt.repo, account.name, state),
         before, action, beforeWrite, validateFresh);
     } catch (error) {
+      // 移出前两次快照校验都在实际提交之前，落盘后发现冲突也要收回原移出权。
+      if (error?.code === 'history_stale' && seed) return await staleRecord(accountId, seed);
       if (!state.committed) {
-        if (error?.code === 'history_stale' && seed) return await staleRecord(accountId, seed);
         if (error?.code === 'stale') return { ok: false, error: error.message || STALE, code: 'stale' };
         return { ok: false, error: seed && !before ? '没能核对到当前状态，请稍后重试。' :
           '这次操作没能开始，请重新读取后再试。' };
@@ -292,7 +293,7 @@
           remove: verdict.status !== 'removed',
           // 移出没有生效时保留原来的新增凭据，核对后还能重新发起。
           canRemove: verdict.status === 'removed' ? false : attempt.canRemove === true }
-      : { ...attempt, ...verdict, canRemove: verdict.status === 'saved' };
+      : { ...attempt, ...verdict, canRemove: verdict.status === 'saved' && !after.unconfirmedWrite };
     try {
       await store(accountId, next);
     } catch {
