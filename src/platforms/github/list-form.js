@@ -46,8 +46,11 @@
         meta(doc, 'octolytics-dimension-repository_id') !== request.itemId ||
         meta(doc, 'octolytics-dimension-repository_nwo')?.toLowerCase() !== request.repo.toLowerCase()) stale();
     const labels = doc.querySelectorAll('#repo-title-component [data-testid="repo-visibility-label"]');
-    if (meta(doc, 'octolytics-dimension-repository_public') !== 'true' ||
-        labels.length > 1 || (labels.length && labels[0].textContent.trim() !== 'Public')) stale();
+    // 与后台菜单一致，部分仓库仅在标题区标明可见性，已有标记则必须全部一致。
+    const flags = doc.querySelectorAll('meta[name="octolytics-dimension-repository_public"]');
+    if ([...flags].some(flag => flag.getAttribute('content')?.trim() !== 'true') ||
+        (!flags.length && !labels.length) || labels.length > 1 ||
+        (labels.length && !['Public', '公开', '公共', '公开仓库', '公開'].includes(labels[0].textContent.trim()))) stale();
     const stars = doc.querySelectorAll('button[data-testid="star-button"]');
     const label = stars[0]?.getAttribute('aria-label')?.toLowerCase();
     if (stars.length !== 1 || !label) throw new Error('无原生星标按钮');
@@ -161,10 +164,11 @@
   async function readLists(request) {
     const url = origin + '/' + request.repo + '/_header/lists?reloadAt=' + Date.now();
     const data = await read(url, 'application/json');
-    if (String(data.repositoryId) !== request.itemId || !Array.isArray(data.lists)) return null;
+    if (String(data.repositoryId) !== request.itemId) stale();
+    if (!Array.isArray(data.lists)) return null;
     const after = snapshot(request, data.lists);
     if (data.listsContainingRepoCount !== after.membershipIds.length ||
-        data.repoIsOnAnyList !== (after.membershipIds.length > 0)) return null;
+        data.repoIsOnAnyList !== (after.membershipIds.length > 0)) stale();
     return after;
   }
 

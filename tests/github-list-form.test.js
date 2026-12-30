@@ -22,8 +22,11 @@ function fixture(options = {}) {
   const doc = {
     querySelectorAll(selector) {
       const key = /^meta\[name="([^"]+)"\]$/.exec(selector)?.[1];
+      if (key === 'octolytics-dimension-repository_public' && options.flags) {
+        return options.flags.map(content => node({ content }));
+      }
       if (key) return [node({ content: options.meta?.[key] ?? metas[key] })];
-      if (selector.includes('repo-visibility-label')) return [node({}, 'Public')];
+      if (selector.includes('repo-visibility-label')) return (options.labels ?? ['Public']).map(title => node({}, title));
       if (selector.includes('star-button')) return [{
         ...node({ 'aria-label': options.star ?? 'Unstar demo/project', 'data-telemetry-action': 'repo.header.toggle_star' }),
         querySelectorAll: () => (options.icons ?? []).map(icon => node({ class: icon }))
@@ -139,6 +142,20 @@ test('并行预检一端网络失败时，另一端的拒绝、账号或表单�
   assert.equal(await fixture({ offline: lists }).api.prepare(request), null);
 });
 
+test('公开仓库可只显示标题标签，缺少公开证据或存在矛盾时预检和回读均停止', async () => {
+  for (const options of [{ flags: [] }, { flags: [], labels: ['公共'] }, { flags: ['true', 'true'], labels: [] }]) {
+    const { api } = fixture(options);
+    assert.ok((await api.prepare(request))?.ticket, JSON.stringify(options));
+    assert.equal((await api.verify(request))?.complete, true);
+  }
+  for (const options of [{ flags: [], labels: [] }, { flags: ['true', 'false'] },
+    { labels: ['Private'] }, { labels: ['Public', 'Private'] }]) {
+    const { api } = fixture(options);
+    assert.equal((await api.prepare(request))?.stale, true);
+    assert.equal((await api.verify(request))?.stale, true);
+  }
+});
+
 test('原生按钮的星标图标与 Unstar 冲突时，预检和回读都拒绝', async () => {
   for (const icons of [['octicon-star'], ['octicon-star-fill octicon-star'], ['octicon-star-fill', 'octicon-star']]) {
     const { api } = fixture({ icons });
@@ -189,6 +206,6 @@ test('写入异常只发一次；回读编号、数量和归属标记不一致�
   }
   for (const verify of [{ repositoryId: 54 }, { listsContainingRepoCount: 2 }, { repoIsOnAnyList: false }]) {
     const { api } = fixture({ verify });
-    assert.equal(await api.verify(request), null);
+    assert.equal((await api.verify(request))?.stale, true);
   }
 });
