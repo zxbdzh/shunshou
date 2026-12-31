@@ -31,10 +31,13 @@
 
   async function visibleAccount(sender, readers) {
     const tabs = await chrome.tabs.query({ windowId: sender.tab.windowId, url: 'https://github.com/*' });
-    const pages = tabs.filter(tab => !readers.has(tab.id) && !tab.discarded);
-    if (!pages.length) return noAccount;
-    if (pages.some(tab => tab.frozen)) {
-      return { ok: false, error: '有 GitHub 标签页正在休眠，请先打开该标签页再重试。' };
+    // 休眠页无法执行脚本，不能让它挡住同窗其他可用页面；每次操作都重新枚举，唤醒后再参与核对。
+    const candidates = tabs.filter(tab => !readers.has(tab.id));
+    const pages = candidates.filter(tab => !tab.discarded && !tab.frozen);
+    if (!pages.length) {
+      return candidates.length
+        ? { ok: false, error: 'GitHub 标签页都在休眠。请在同一窗口打开一个已登录的 GitHub 页面后重试。' }
+        : noAccount;
     }
     // 不能用最先返回的账号替另一个未响应的页面作决定，尤其不能据此修改许可。
     let timer;
