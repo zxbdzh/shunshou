@@ -138,6 +138,40 @@ test('推荐只发编号与脱敏资料，越界和重复序号被丢弃', async
   assert.doesNotMatch(user, /shields\.io|const secret|example\.com/);
 });
 
+test('推荐提示词按项目类型区分扩展和独立框架，无对应类型列表时再看用途', async () => {
+  const bg = background();
+  await bg.ai.configure(demo, { consent: true, origin: 'https://api.deepseek.com' });
+  const agents = { id: '31', title: '智能体协作与流程编排' };
+  const plugins = { id: '32', title: '技能包与协议扩展' };
+  const extension = 'Pi extension for async subagent delegation with truncation, artifacts, and session sharing';
+  const cases = [
+    ['nicobailon/pi-subagents', extension, [agents, plugins]],
+    ['demo/framework', 'Standalone multi-agent framework with plugin and MCP support', [plugins, agents]],
+    ['nicobailon/pi-subagents', extension, [agents]]
+  ];
+
+  // 检查实际请求，避免用预设的模型回答验证排名。
+  for (const [title, about, collections] of cases) {
+    const snap = snapshot();
+    await bg.ai.recommend({ ...snap, item: { ...snap.item, title }, details: { about }, collections, membershipIds: [] });
+  }
+  assert.equal(bg.calls.length, cases.length);
+  const { system } = bg.calls[0];
+  assert.match(system, /先.*项目.*类型.*再.*用途/);
+  assert.match(system, /Skill.*MCP Server.*插件.*扩展.*优先.*扩展/);
+  assert.match(system, /独立.*Agent 框架.*自动化平台.*优先.*自动化/);
+  assert.match(system, /没有匹配的类型列表.*用途/);
+  assert.doesNotMatch(system, /pi-subagents|智能体协作与流程编排|技能包与协议扩展/);
+  cases.forEach(([title, about, lists], i) => {
+    const call = bg.calls[i];
+    assert.equal(call.system, system);
+    assert.ok(call.user.includes(`仓库：${title}`));
+    assert.ok(call.user.includes(`About：${about}`));
+    const numbered = lists.map((list, index) => `${index + 1}. ${list.title}`);
+    assert.deepEqual(call.user.split('\n').filter(line => /^\d+\. /.test(line)), numbered);
+  });
+});
+
 test('无合适列表时给可改名建议，重名和无效输出不采纳', async () => {
   const rename = background({ reply: '{"summary":"待归类","category":"其他","suggestions":[],"newTitle":{"title":"新工具","reason":"没找到合适的"}}' });
   await rename.ai.configure(demo, { consent: true, origin: 'https://api.deepseek.com' });
