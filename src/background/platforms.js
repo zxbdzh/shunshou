@@ -98,23 +98,6 @@
   const enabled = async adapter => await selected(adapter.id) && await allowed(adapter);
   const failure = { ok: false, error: '未能核实账号、公开仓库或完整列表，请检查登录和站点权限后重试。' };
 
-  const readErrors = {
-    page_not_ready: '后台仓库页未能加载完成，请检查网络后重试。',
-    page_changed: '仓库页面发生变化，请重新读取。',
-    identity_unknown: '无法核实仓库编号，请刷新仓库页。',
-    menu_not_ready: 'GitHub 的列表菜单没有打开。',
-    menu_unknown: 'GitHub 列表菜单还在加载或内容异常，请重新读取。',
-    list_unknown: 'GitHub 列表未读全，请重新读取。',
-    star_state_unknown: '无法确认 Star 状态，请刷新仓库页后重试。',
-    not_public: '未确认仓库为公开，已停止读取。',
-    repo_identity_missing: '后台页缺少仓库标识，暂时无法核实。请重新读取。',
-    repo_identity_conflict: '后台页的仓库标识互相冲突，已停止读取。',
-    repo_mismatch: '后台页标明的仓库与所选仓库不一致，已停止读取。',
-    account_mismatch: 'GitHub 登录账号已变化，请刷新页面。',
-    not_hidden: '后台仓库页已被接管，请重新读取。',
-    action_unknown: '未找到唯一的仓库操作区，请重新读取。'
-  };
-
   async function configure(adapter, enable) {
     const id = adapter.id;
     const registration = 'platform-' + id;
@@ -236,9 +219,9 @@
       if (id !== 'github' || !active()) return failure;
       if (!await enabled(adapter)) return { ok: false, error: 'GitHub 已关闭或站点权限已撤回。' };
       const code = error?.code;
-      const retain = !['account_mismatch', 'not_public', 'repo_mismatch', 'page_changed',
+      const retain = !['login_required', 'account_mismatch', 'not_public', 'repo_mismatch', 'page_changed',
         'repo_identity_missing', 'repo_identity_conflict', 'identity_unknown'].includes(code) && await sameSource();
-      const reason = Object.hasOwn(readErrors, code) ? readErrors[code] : '后台仓库页读取中断，请重新读取。';
+      const reason = adapter.readError(code) || '后台仓库页读取中断，请重新读取。';
       return { ok: false, error: reason, previewAccountId: retain ? owner : null };
     } finally {
       if (jobs.get(source) === job && !job.snapshot) await forget(source, id === 'github').catch(() => {});

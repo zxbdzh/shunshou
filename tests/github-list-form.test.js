@@ -141,6 +141,45 @@ test('精确搜索首读、追加和移出各取新证据，仓库首页不可�
   assert.equal(state.writes.length, 2);
 });
 
+test('首次 Star 只接受两次明确未标星且无归属，提交后重新确认已标星', async () => {
+  const first = { ...request, firstStar: true };
+  const { api, state, route } = fixture({ search: true, result: { starred_by_current_user: false }, members: [] });
+  const prepared = await api.prepare(first);
+  assert.equal(prepared.fresh?.details.starred, false);
+  assert.equal((await api.recheck(prepared.ticket)).details.starred, false);
+  const payload = { ticket: prepared.ticket, change };
+  assert.equal((await api.commit(payload)).submitted, true);
+  assert.equal((await api.commit(payload)).notSubmitted, true);
+  assert.deepEqual(state.writes, [{ url: origin + '/demo/project/lists', ids: ['', '12'], dirty: '1' }]);
+  assert.equal((await api.verify(request)).stale, true, '只有列表已加入不算 Star 成功');
+  route.results[0].starred_by_current_user = true;
+  const after = await api.verify(request);
+  assert.equal(after.details.starred, true);
+  assert.deepEqual([...after.membershipIds], ['list-12']);
+  assert.equal(state.calls.some(c => c.url === origin + '/demo/project'), false);
+});
+
+test('首次 Star 不允许推测未标星、覆盖已有归属或在复查冲突后继续写', async () => {
+  const first = { ...request, firstStar: true };
+  for (const mode of ['unindexed', 'already', 'member', 'changed', 'offline', 'denied', 'unstarredRemove']) {
+    const opts = { search: true, members: mode === 'member' ? ['11'] : [], result: { starred_by_current_user: mode === 'already' } };
+    if (mode === 'unindexed') opts.route = { results: [], result_count: 0 };
+    const { api, state, route } = fixture(opts);
+    const prepared = await api.prepare(first);
+    if (mode === 'unindexed') assert.equal(prepared, null);
+    else if (mode === 'already' || mode === 'member') assert.equal(prepared.stale, true);
+    else {
+      if (mode === 'changed') route.results[0].starred_by_current_user = true;
+      if (mode === 'offline') opts.offline = '/search';
+      if (mode === 'denied') opts.denied = '/search';
+      await api.recheck(prepared.ticket);
+      const result = await api.commit({ ticket: prepared.ticket, change: mode === 'unstarredRemove' ? { ...change, type: 'remove' } : change });
+      assert.equal(result.notSubmitted, true, mode);
+    }
+    assert.equal(state.writes.length, 0, mode);
+  }
+});
+
 test('未 Star 可手选，但不能据此放行已 Star 操作；首读拒绝错误归属或未核实空目录', async () => {
   const { api, state } = fixture({ search: true, result: { starred_by_current_user: false }, members: [] });
   assert.equal((await api.inspect(request)).details.starred, false);

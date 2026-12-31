@@ -264,6 +264,8 @@
       if (error?.code === 'history_stale' && seed) return await staleRecord(accountId, seed);
       if (!state.committed) {
         if (error?.code === 'stale') return { ok: false, error: error.message || STALE, code: 'stale' };
+        const reason = adapter.readError?.(error?.code);
+        if (reason) return { ok: false, error: reason };
         return { ok: false, error: seed && !before ? '没能核对到当前状态，请稍后重试。' :
           '这次操作没能开始，请重新读取后再试。' };
       }

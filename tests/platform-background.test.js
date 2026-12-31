@@ -375,6 +375,79 @@ function withForm(s, mode = 'ok') {
   return steps;
 }
 
+test('首次 Star 并加入已有列表：首页跳登录时不依赖后台标签，只在星标与目标归属均核实时成功', async () => {
+  for (const mode of ['ok', 'lost', 'onlyStar', 'onlyList', 'denied', 'changed', 'noForm', 'menuError']) {
+    const s = extension();
+    await s.configure(true);
+    const repo = 'nicobailon/pi-subagents';
+    s.source.url = 'https://github.com/' + repo;
+    const before = { platform: 'github', complete: true, account: { id: '5', name: 'demo' },
+      item: { id: '1129329465', title: repo, kind: 'repository' }, details: { starred: false },
+      collections: [{ id: 'list-12', title: '开发工具' }], membershipIds: [] };
+    const steps = [], preparedAsFirst = [], commits = [];
+    const added = { ...before, details: { starred: true }, membershipIds: ['list-12'] };
+    s.form = async (step, request) => {
+      steps.push(step);
+      if (step === 'inspect') return before;
+      if (step === 'prepare') {
+        preparedAsFirst.push(request.firstStar);
+        if (mode === 'noForm' || mode === 'menuError') return null;
+        if (mode === 'denied') return { stale: true };
+        return { ticket: 'once', fresh: commits.length ? added : before };
+      }
+      if (step === 'recheck') {
+        if (mode === 'changed') return { ...before, details: { starred: true } };
+        return commits.length ? added : before;
+      }
+      if (step === 'commit') {
+        assert.equal(s.storage['baf_github_operation:5'][0].status, 'pending');
+        commits.push(request.change.type);
+        assert.equal(request.change.id, 'list-12');
+        return { submitted: mode !== 'lost' };
+      }
+      if (step === 'verify') return { ...before, details: { starred: mode !== 'onlyList' },
+        membershipIds: mode === 'onlyStar' || commits.length === 2 ? [] : ['list-12'] };
+    };
+    const create = s.tabs.create;
+    s.tabs.create = async options => {
+      const tab = await create(options);
+      if (mode === 'menuError') s.snapshotPatch = { readError: 'menu_not_ready' };
+      else tab.url = 'https://github.com/login?return_to=' + encodeURIComponent(s.source.url);
+      return tab;
+    };
+    assert.equal((await s.prepare(repo)).snapshot.details.starred, false);
+    const save = { type: 'github:save', requestId: 'req', collectionId: 'list-12' };
+    const result = await s.send(save);
+    assert.deepEqual(preparedAsFirst, [true]);
+    if (mode === 'noForm' || mode === 'menuError') {
+      assert.match(result.error, mode === 'noForm' ? /登录页/ : /列表菜单/);
+      assert.equal(s.opened.length, 1);
+      assert.equal(s.storage['baf_github_operation:5'], undefined);
+    } else {
+      assert.equal(s.opened.length, 0, result.error || mode);
+      if (mode === 'denied' || mode === 'changed') {
+        assert.equal(result.code, 'stale');
+        assert.ok(!steps.includes('commit'));
+      } else {
+        assert.deepEqual(steps, ['inspect', 'prepare', 'recheck', 'commit', 'verify']);
+        assert.equal(result.record.status, ['ok', 'lost'].includes(mode) ? 'saved' : 'pending');
+        assert.equal(result.record.canRemove, mode === 'ok');
+        assert.deepEqual(commits, ['add']);
+        if (mode === 'ok') {
+          // 结果面板仍绑定首次加入前的未 Star 快照，移出要按成功记录核实已 Star。
+          const removed = await s.send({ type: 'github:remove', operationId: result.record.id });
+          assert.equal(removed.record.status, 'removed');
+          assert.deepEqual(preparedAsFirst, [true, false]);
+          assert.deepEqual(commits, ['add', 'remove']);
+          assert.equal(s.opened.length, 0);
+        }
+      }
+    }
+    assert.deepEqual(s.calls, []);
+    assert.equal((await s.send(save)).code, 'stale');
+  }
+});
+
 test('手动首读及追加、结果移出均无需后台仓库页，未受理的旧快照不能写入', async () => {
   const s = extension();
   await s.configure(true);
