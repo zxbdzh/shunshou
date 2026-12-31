@@ -191,6 +191,86 @@ test('推荐、提交与移出绑定当前文档，重复提交只受理一次',
   assert.equal((await s.send(save)).ok, false);
 });
 
+test('开启 GitHub 不等待休眠页补挂，未唤醒前明确提示且不误用其他账号', async () => {
+  const s = extension();
+  const settings = { ...s.source, url: 'chrome-extension://fake/src/pages/options.html' };
+  s.tabs.query = async () => [{ id: 1 }, { id: 2, frozen: true }, { id: 3, discarded: true }];
+  const injected = [];
+  s.chrome.scripting.executeScript = async ({ target, files }) => {
+    if (files) injected.push(target.tabId);
+    if (target.tabId !== 1) return new Promise(() => {});
+    return [{ result: { id: '5', name: 'demo' } }];
+  };
+  let ready;
+  s.configure(true).then(value => { ready = value; });
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(ready?.ok, true);
+  assert.ok(injected.includes(1) && !injected.includes(3));
+  const response = await s.send({ type: 'github:account' }, settings);
+  assert.match(response.error, /休眠/);
+  s.tabs.query = async () => [{ id: 1 }];
+  s.chrome.scripting.executeScript = async () => { throw Error('private error'); };
+  const denied = await s.send({ type: 'github:account' }, settings);
+  assert.match(denied.error, /站点权限/);
+  assert.doesNotMatch(denied.error, /private error/);
+});
+
+test('设置页检测并行读取同窗账号，排除已丢弃和非网页标签；账号冲突、未登录均禁止写许可', async () => {
+  const s = extension();
+  await s.configure(true);
+  const settings = { ...s.source, url: 'chrome-extension://fake/src/pages/options.html' };
+  const ask = () => s.send({ type: 'github:account' }, settings);
+  s.tabs.query = async ({ windowId }) => {
+    assert.equal(windowId, 2);
+    return [{ id: 1 }, { id: 2 }, { id: 3, discarded: true }];
+  };
+  const read = [];
+  let release;
+  const slow = new Promise(resolve => { release = resolve; });
+  let other = { nonPage: true };
+  s.chrome.scripting.executeScript = async ({ target }) => {
+    read.push(target.tabId);
+    if (target.tabId === 1) await slow;
+    return [{ result: target.tabId === 1 ? { id: '5', name: 'demo' } : other }];
+  };
+  const detecting = ask();
+  await new Promise(resolve => setImmediate(resolve));
+  release();
+  assert.deepEqual(read, [1, 2]);
+  assert.equal((await detecting).account.id, '5');
+  other = { id: '5', name: 'demo' };
+  assert.equal((await ask()).ok, true);
+  other = { id: '6', name: 'other' };
+  assert.match((await ask()).error, /账号不一致/);
+  other = { name: 'other' };
+  assert.equal((await ask()).ok, false);
+  other = null;
+  assert.equal((await ask()).ok, false);
+  const result = await s.send({ type: 'github:consent', accountId: '5', consent: false, learning: false }, settings);
+  assert.equal(result.ok, false);
+  assert.equal(s.storage.baf_github_ai, undefined);
+  s.tabs.query = async () => [];
+  assert.match((await ask()).error, /同一窗口/);
+});
+
+test('同窗标签无响应时后台限时停止，不能用先返回的账号代替', async () => {
+  const s = extension();
+  await s.configure(true);
+  const settings = { ...s.source, url: 'chrome-extension://fake/src/pages/options.html' };
+  let timeout;
+  s.ctx.setTimeout = fn => { timeout = fn; };
+  s.tabs.query = async () => [{ id: 1 }, { id: 2 }];
+  s.chrome.scripting.executeScript = async ({ target }) => target.tabId === 1
+    ? [{ result: { id: '5', name: 'demo' } }] : new Promise(() => {});
+  const pending = s.send({ type: 'github:account' }, settings);
+  await new Promise(resolve => setImmediate(resolve));
+  assert.equal(typeof timeout, 'function');
+  timeout();
+  const result = await pending;
+  assert.equal(result.ok, false);
+  assert.match(result.error, /超时/);
+});
+
 test('只有同账号设置页能同意当前 AI 来源，历史页不接受跨账号请求', async () => {
   const s = extension();
   await s.configure(true);
