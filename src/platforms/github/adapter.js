@@ -1,4 +1,4 @@
-// 已 Star 的仓库可用原文档的隔离脚本提交原生表单，不改宿主页面。
+// 加入已有列表或定向移出时优先使用原文档的隔离表单，不改宿主页面。
 // 无法准备表单时走自有非激活仓库页。进入写入阶段后两条路径都只允许回读。
 (() => {
   const origin = 'https://github.com';
@@ -115,6 +115,10 @@
       for (;;) {
         const checkedRevision = revision;
         const value = await current();
+        if (!previous && !touched && [value?.url, value?.pendingUrl].some(link =>
+          link === origin + '/login' || link?.startsWith(origin + '/login?'))) {
+          throw failure('login_required', 'GitHub 要求登录');
+        }
         if (!value || !active() || signal?.aborted || touched || value.active || value.windowId !== windowId ||
             (value.pendingUrl && value.pendingUrl !== url) || Date.now() >= deadline) throw error;
         if (value.url === url && (value.status === 'complete' ||
@@ -353,8 +357,10 @@
   async function submitForm(context, original, action, beforeWrite, validateFresh) {
     const { sender, message: { repo, login }, active, signal, ensureEnabled, report } = context;
     const request = { href: sender.url, repo, login, itemId: original.item.id, accountId: original.account.id };
-    // 此处只有只读操作。旧内容脚本、结构不支持或网络错误时仍能换用原生菜单。
-    const prepared = await formStep(sender, 'prepare', request).catch(() => null);
+    // 仅准备阶段可退回菜单，提交后只能回读。
+    // 预期状态只由后台受理的快照决定。首次加入写前必须未 Star，写后必须已 Star。
+    const expectedStarred = action.type === 'remove' || original.details.starred;
+    const prepared = await formStep(sender, 'prepare', { ...request, firstStar: !expectedStarred }).catch(() => null);
     if (!active() || signal.aborted) {
       if (prepared?.ticket) await formStep(sender, 'discard', prepared.ticket).catch(() => {});
       throw failure('aborted', '请求已取消');
@@ -367,7 +373,8 @@
     try {
       const fresh = await completeFormSnapshot(context, request, prepared.fresh);
       checkedBefore(fresh, repo, login);
-      if (!fresh.details.starred || original.item.title !== repo || original.account.name !== login) {
+      if (fresh.details.starred !== expectedStarred || (!expectedStarred && fresh.membershipIds.length) ||
+          original.item.title !== repo || original.account.name !== login) {
         throw failure('stale', '仓库或 Star 状态已变化');
       }
       if (validateFresh) {
@@ -447,7 +454,7 @@
 
     const original = history ? context.panelSnapshot : before;
     if (sourcePage && sender.documentId && original && accountId === original.account.id &&
-        original.details.starred === true && (action.type === 'add' || action.type === 'remove') &&
+        (action.type === 'add' || (action.type === 'remove' && (history || original.details.starred === true))) &&
         original.collections.every(c => /^list-[1-9]\d*$/.test(c.id)) &&
         original.collections.some(c => c.id === action.id)) {
       const after = await submitForm(context, original, action, beforeWrite, validateFresh);
@@ -516,11 +523,30 @@
     }
   }
 
+  // 首读和保存前的只读检查共用这些提示，不向页面透传脚本异常或跳转地址。
+  const readErrors = {
+    login_required: 'GitHub 跳到了登录页，本次没有写入。请确认登录后重新读取。',
+    page_not_ready: '后台仓库页未能加载完成，请检查网络后重试。',
+    page_changed: '仓库页面发生变化，请重新读取。',
+    identity_unknown: '无法核实仓库编号，请刷新仓库页。',
+    menu_not_ready: 'GitHub 的列表菜单没有打开。',
+    menu_unknown: 'GitHub 列表菜单还在加载或内容异常，请重新读取。',
+    list_unknown: 'GitHub 列表未读全，请重新读取。',
+    star_state_unknown: '无法确认 Star 状态，请刷新仓库页后重试。',
+    not_public: '未确认仓库为公开，已停止读取。',
+    repo_identity_missing: '后台页缺少仓库标识，暂时无法核实。请重新读取。',
+    repo_identity_conflict: '后台页的仓库标识互相冲突，已停止读取。',
+    repo_mismatch: '后台页标明的仓库与所选仓库不一致，已停止读取。',
+    account_mismatch: 'GitHub 登录账号已变化，请刷新页面。',
+    not_hidden: '后台仓库页已被接管，请重新读取。',
+    action_unknown: '未找到唯一的仓库操作区，请重新读取。'
+  };
   BAF.platforms.register({
     id: 'github', origins: [origin],
     capabilities: { starred: true, multipleCollections: true, createCollection: true, save: true, remove: true },
     entryScripts: ['src/ui/motion.js', 'src/ui/snapshot-panel.js', 'src/platforms/github/panel.js',
       'src/platforms/github/details.js', 'src/platforms/github/list-form.js', 'src/platforms/github/entry.js'],
+    readError: code => Object.hasOwn(readErrors, code) ? readErrors[code] : null,
     readSnapshot,
     mutate
   });

@@ -80,10 +80,15 @@
   }
 
   // 准备、提交前复查、写后回读各自取证。仅页面未提供该结构或未收录时才沿用仓库文档。
-  async function verifyStar(request) {
+  async function verifyStar(request, expected) {
     const row = await searchRepository(request);
-    if (!row) return checkRepository(await read(origin + '/' + request.repo, 'text/html'), request);
-    if (!row.starred_by_current_user) stale();
+    if (row) {
+      if (row.starred_by_current_user !== expected) stale();
+      return;
+    }
+    // 零搜索结果、缺少控件或没有列表归属都不能证明未 Star。
+    if (!expected) throw new Error('缺少首次 Star 的明确证据');
+    checkRepository(await read(origin + '/' + request.repo, 'text/html'), request);
   }
   function isDetail(request) {
     return request.href.split(/[?#]/)[0].replace(/\/$/, '').toLowerCase() === origin + '/' + request.repo.toLowerCase();
@@ -157,17 +162,21 @@
   }
 
   // 两路各自校验后再合并，不能让先到的网络错误掩盖另一路的身份冲突或拒绝。
-  async function withRepository(request, readData) {
+  async function withRepository(request, readData, expectedStarred = true) {
     const [repo, data] = await Promise.allSettled([
-      verifyStar(request),
+      verifyStar(request, expectedStarred),
       readData(request)
     ]);
     if (repo.reason?.stale || data.reason?.stale || !sameSource(request)) return { stale: true };
     if (data.status === 'rejected' || !data.value) return null;
     const fresh = data.value.fresh || data.value;
+    if (!expectedStarred) {
+      if (fresh.membershipIds.length) return { stale: true };
+      if (repo.status !== 'fulfilled') return null;
+    }
     if (repo.status === 'fulfilled') {
       // 列表本身没有 Star 字段；只有本轮独立核验成功才能补上它。
-      fresh.details = { starred: true };
+      fresh.details = { starred: expectedStarred };
       return data.value;
     }
     // 本轮列表仍有效，但不能用列表或旧页面推断账号、公开性和 Star。
@@ -213,7 +222,7 @@
 
   async function prepare(request) {
     if (!validSource(request) || !/^[1-9]\d*$/.test(request.itemId)) return { stale: true };
-    const result = await withRepository(request, readForm);
+    const result = await withRepository(request, readForm, request.firstStar !== true);
     if (!result || result.stale) return result;
     // 网络准备不消耗票据时间；签发后补查、落盘和提交共用同一截止时间。
     // 后台只拿到编号和快照，实际表单留在当前文档。
@@ -232,6 +241,10 @@
     const { request, body, fresh, checked, expires } = pending;
     discard(ticket);
     if (!checked) return { notSubmitted: true };
+    if (request.firstStar && (change?.type !== 'add' || fresh.details?.starred !== false ||
+        checked.details?.starred !== false || fresh.membershipIds.length || checked.membershipIds.length)) {
+      return { notSubmitted: true };
+    }
     // 任一轮只拿到列表片段时，都要匹配后台独立核实的身份和 Star。
     if ((fresh.needsHeader || checked.needsHeader) && (header?.accountId !== request.accountId ||
         header.itemId !== request.itemId || header.starred !== true)) return { notSubmitted: true };
@@ -274,7 +287,8 @@
   async function recheck(ticket) {
     if (!pending || pending.ticket !== ticket || performance.now() >= pending.expires) return null;
     const current = pending;
-    const latest = await verify(current.request);
+    if (!validSource(current.request)) return null;
+    const latest = await withRepository(current.request, readLists, current.request.firstStar !== true);
     if (pending !== current || performance.now() >= current.expires) return null;
     if (!latest || latest.stale) discard(ticket);
     else current.checked = latest;

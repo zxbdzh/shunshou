@@ -286,7 +286,7 @@ test('快照不一致时按 stale 拒绝，不保存也不写入', async () => {
   assert.deepEqual(h.removed, [10]);
 });
 
-test('未 Star、新建列表和独立历史页仍走原生菜单', async () => {
+test('首次 Star 缺少表单时回退，新建列表和独立历史页仍走原生菜单', async () => {
   const collections = [{ id: 'list-11', title: '工具' }];
   for (const kind of ['first', 'create', 'history']) {
     const before = snapshot({ collections, starred: kind !== 'first',
@@ -300,7 +300,7 @@ test('未 Star、新建列表和独立历史页仍走原生菜单', async () => 
     const action = kind === 'create' ? { type: 'create', title: '新列表', isPrivate: true }
       : { type: kind === 'history' ? 'remove' : 'add', id: 'list-11' };
     await mutate(h, before, action, async () => {});
-    assert.deepEqual(steps, [], kind);
+    assert.deepEqual(steps, kind === 'first' ? ['prepare'] : [], kind);
     assert.equal(h.writesLive.length, 1);
     assert.equal(h.reloads, 1);
   }
