@@ -1,44 +1,78 @@
 // 页面只能提交意图。账号、收藏目录、服务地址和可移出的操作由扩展核对。
 (() => {
   const stale = { ok: false, code: 'stale', error: '页面或账号已变化，请重新打开「AI 收藏」。' };
-  const noAccount = { ok: false, error: '请在同一窗口打开已登录的 GitHub 页面，再刷新这里。' };
+  const noAccount = { ok: false, error: '请在同一窗口打开已登录的 GitHub 页面。' };
   const entryUrl = name => chrome.runtime.getURL('src/pages/' + name + '.html');
 
-  async function identify(tabId, documentId) {
+  async function readIdentity(tabId, documentId) {
     const target = { tabId };
     if (documentId) target.documentIds = [documentId];
     const [read] = await chrome.scripting.executeScript({
-      target,
+      target, injectImmediately: !documentId,
       func: () => {
         if (location.origin !== 'https://github.com') return null;
+        // 直接查看纯文本、图片等资源的标签没有网页账号，不参与判断。
+        if (document.contentType && !['text/html', 'application/xhtml+xml'].includes(document.contentType)) {
+          return { nonPage: true };
+        }
         const meta = key => document.querySelector('meta[name="' + key + '"]')?.content;
         return { id: meta('octolytics-actor-id'), name: meta('user-login'), url: location.href };
       }
     });
     const account = read?.result;
+    if (account?.nonPage) return account;
     return /^[1-9]\d*$/.test(account?.id) && account.name ? account : null;
   }
 
-  // 不取历史最后一次账号，也不在多个冲突的登录状态中猜测。
+  async function identify(tabId, documentId) {
+    const account = await readIdentity(tabId, documentId);
+    return account?.nonPage ? null : account;
+  }
+
   async function visibleAccount(sender, readers) {
     const tabs = await chrome.tabs.query({ windowId: sender.tab.windowId, url: 'https://github.com/*' });
-    let current;
-    for (const tab of tabs) {
-      if (readers.has(tab.id) || tab.discarded) continue;
-      const account = await identify(tab.id).catch(() => null);
-      if (!account || (current && (current.id !== account.id || current.name !== account.name))) return null;
-      current = { id: account.id, name: account.name };
+    // 休眠页无法执行脚本，不能让它挡住同窗其他可用页面；每次操作都重新枚举，唤醒后再参与核对。
+    const candidates = tabs.filter(tab => !readers.has(tab.id));
+    const pages = candidates.filter(tab => !tab.discarded && !tab.frozen);
+    if (!pages.length) {
+      return candidates.length
+        ? { ok: false, error: 'GitHub 标签页都在休眠。请在同一窗口打开一个已登录的 GitHub 页面后重试。' }
+        : noAccount;
     }
-    return current;
+    // 不能用最先返回的账号替另一个未响应的页面作决定，尤其不能据此修改许可。
+    let timer;
+    try {
+      const results = await Promise.race([
+        Promise.all(pages.map(tab => readIdentity(tab.id))),
+        new Promise(resolve => { timer = setTimeout(() => resolve(null), 3500); })
+      ]);
+      if (!results) return { ok: false, error: '账号检测超时，请刷新未响应的 GitHub 页面后重试。' };
+      const accounts = results.filter(account => !account?.nonPage);
+      if (!accounts.length) return noAccount;
+      if (accounts.some(account => !account)) {
+        return { ok: false, error: '有 GitHub 页面无法确认登录状态，请登录或刷新该页面后重试。' };
+      }
+      const { id, name } = accounts[0];
+      if (accounts.some(account => account.id !== id || account.name !== name)) {
+        return { ok: false, error: '同一窗口中的 GitHub 账号不一致，请只保留同一账号的页面。' };
+      }
+      return { ok: true, account: { id, name } };
+    } catch {
+      return { ok: false, error: '无法读取 GitHub 页面，请检查站点权限并刷新页面。' };
+    } finally {
+      clearTimeout(timer);
+    }
   }
 
   async function extensionPage(message, sender, options, context) {
-    const account = await visibleAccount(sender, context.readers);
-    if (!account || !await context.ensureEnabled()) return noAccount;
+    const detected = await visibleAccount(sender, context.readers);
+    if (!detected.ok) return detected;
+    if (!await context.ensureEnabled()) return noAccount;
+    const { account } = detected;
     // 管理页切换账号时，之前加载的历史不能作为写入许可。
     const permitted = context.ensureEnabled;
     context.ensureEnabled = async () => await permitted() &&
-      (await visibleAccount(sender, context.readers))?.id === account.id;
+      (await visibleAccount(sender, context.readers)).account?.id === account.id;
     const ai = BAF.githubAI;
     const accountInfo = async state => ({ ok: true, account, ...state,
       catalogAt: options ? (await BAF.githubCatalog.get(account.id).catch(() => null))?.at ?? null : null });
@@ -80,8 +114,9 @@
         let windowId = contexts[0]?.windowId;
         if (!Number.isInteger(windowId) || windowId < 0) {
           const windows = new Set((await chrome.tabs.query({ url: 'https://github.com/*' }))
-            .filter(tab => !readers.has(tab.id)).map(tab => tab.windowId));
-          if (windows.size !== 1) return noAccount;
+            .filter(tab => !readers.has(tab.id) && !tab.discarded).map(tab => tab.windowId));
+          if (windows.size > 1) return { ok: false, error: '无法确定当前窗口，请只在一个窗口打开 GitHub 后重试。' };
+          if (!windows.size) return noAccount;
           [windowId] = windows;
         }
         if (!Number.isInteger(windowId) || windowId < 0) return noAccount;

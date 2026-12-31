@@ -140,6 +140,7 @@ label.platform-line { cursor: pointer; }
 .platform-notes { padding: 12px 20px 12px 58px; background: var(--baf-ground); line-height: 1.65; }
 .platform-notes p { margin: 0; }
 .platform-notes p:first-child { color: var(--baf-text); font-weight: 500; }
+.platform-retry:not([hidden]) { display: flex; align-items: center; gap: 14px; flex-wrap: wrap; margin-top: 10px; }
 @media (max-width: 500px) {
   .platform-line { padding: 14px; gap: 10px; }
   .platform-notes { padding: 12px 14px; }

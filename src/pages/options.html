@@ -162,7 +162,10 @@
         <div class="platform-notes">
           <p id="githubStatus" role="status">正在检查站点权限…</p>
           <p id="githubPrivacy">顺手会在 GitHub 站内精确查询所选仓库，必要时打开后台仓库页。确认按钮上的操作后再点击。</p>
-          <p class="hint" id="githubLoginHint" hidden>请先在同一窗口打开已登录的 <a href="https://github.com" target="_blank" rel="noreferrer noopener">github.com</a>，再回来刷新设置页。</p>
+          <div id="githubLoginHint" class="platform-retry" hidden>
+            <button type="button" class="btn" id="githubRetry">重新检测</button>
+            <a href="https://github.com" target="_blank" rel="noreferrer noopener">打开 GitHub</a>
+          </div>
         </div>
         <div class="platform-ai" id="githubAI" hidden>
           <p class="platform-ai-account" id="githubAccount"></p>

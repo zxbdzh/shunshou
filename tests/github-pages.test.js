@@ -80,7 +80,7 @@ function ids(names) {
 
 const SETTINGS_IDS = ['githubEnabled', 'githubDisconnect', 'githubDisconnectHint', 'githubStatus', 'githubLoginHint', 'githubAI', 'githubAccount', 'githubAIState',
   'githubConsentAi', 'githubConsentManual', 'githubLearning', 'githubSave', 'githubClear', 'githubAIStatus',
-  'githubCatalogStatus', 'githubClearCatalog'];
+  'githubCatalogStatus', 'githubClearCatalog', 'githubRetry'];
 
 function settingsPage(state = {}) {
   const els = ids(SETTINGS_IDS);
@@ -92,6 +92,9 @@ function settingsPage(state = {}) {
     accountError: null
   };
   const current = { ...defaults, ...state };
+  const timers = new Set();
+  const setTimeout = (fn, ms) => { const timer = { fn, ms }; timers.add(timer); return timer; };
+  const clearTimeout = timer => timers.delete(timer);
   const chrome = {
     runtime: {
       async sendMessage(message) {
@@ -99,6 +102,7 @@ function settingsPage(state = {}) {
         if (message.type === 'platform:status') return { ok: true, enabled: current.enabled };
         if (message.type === 'platform:configure') { current.enabled = message.enabled; return { ok: true }; }
         if (message.type === 'github:account') {
+          if (current.detect) return current.detect();
           if (current.accountError) return { ok: false, error: current.accountError };
           return { ok: true, account: current.account, consent: current.consent,
             origin: current.origin, configured: current.configured, learning: current.learning, catalogAt: current.catalogAt };
@@ -124,12 +128,12 @@ function settingsPage(state = {}) {
       async remove(grants) { current.removed = structuredClone(grants); return true; },
       async getAll() { return { origins: ['https://ai.test/*'], permissions: ['storage'] }; }
     },
-    storage: { onChanged: { addListener() {} } }
+    storage: { onChanged: { addListener(fn) { current.storageChanged = fn; } } }
   };
   const document = { getElementById: id => els[id] || null };
   const BAF = { storage: { getSettings: async () => ({ baseUrl: current.origin }) } };
-  vm.runInNewContext(SETTINGS, { document, chrome, console, URL, BAF });
-  return { els, sent, current, types: () => sent.map(message => message.type) };
+  vm.runInNewContext(SETTINGS, { document, chrome, console, URL, BAF, setTimeout, clearTimeout });
+  return { els, sent, current, timers, types: () => sent.map(message => message.type) };
 }
 
 const HISTORY_IDS = ['sec-github-history', 'github-history-status', 'github-history-login', 'github-history-list',
@@ -169,6 +173,89 @@ test('设置页写明私密列表名现在和将来都会发送，清除习惯�
   assert.match(html, /platform-settings\.js/);
   // 平台控制位不算 AI 表单的未保存改动
   assert.match(read('src/pages/options.js'), /closest\?\.\('#sec-platforms'\)/);
+});
+
+test('账号检测卡住可见进度，五秒可重试，旧回复不能覆盖新账号', async () => {
+  let release;
+  const page = settingsPage({ detect: () => new Promise(resolve => { release = resolve; }) });
+  const { els, current, timers } = page;
+  await flush();
+  assert.match(els.githubStatus.textContent, /正在检测/);
+  assert.equal(els.githubAI.hidden, true);
+  assert.equal(els.githubDisconnect.disabled, true);
+  assert.equal(timers.size, 1);
+  const [timer] = timers;
+  assert.equal(timer.ms, 5000);
+  timer.fn();
+  await flush();
+  assert.match(els.githubStatus.textContent, /超时/);
+  assert.equal(els.githubLoginHint.hidden, false);
+  assert.equal(els.githubRetry.disabled, false);
+  current.detect = null;
+  els.githubRetry.click();
+  els.githubRetry.click();
+  await flush();
+  release({ ok: true, account: { id: '2', name: 'late' } });
+  await flush();
+  assert.equal(page.types().filter(v => v === 'github:account').length, 2);
+  assert.equal(els.githubLoginHint.hidden, true);
+  assert.equal(els.githubAI.hidden, false);
+  assert.equal(els.githubDisconnect.disabled, false);
+  assert.match(els.githubAccount.textContent, /demo/);
+  assert.equal(timers.size, 0);
+  assert.ok(page.types().every(v => ['platform:status', 'github:account'].includes(v)));
+});
+
+test('检测期间在其他页面关掉平台，迟到的账号不能恢复许可区', async () => {
+  let release;
+  const page = settingsPage({ detect: () => new Promise(resolve => { release = resolve; }) });
+  await flush();
+  page.current.enabled = false;
+  page.current.storageChanged({ 'platform:github': { newValue: false } }, 'local');
+  await flush();
+  release({ ok: true, account: { id: '1', name: 'demo' } });
+  await flush();
+  assert.equal(page.els.githubAI.hidden, true);
+  assert.equal(page.els.githubEnabled.checked, false);
+  assert.equal(page.els.githubLoginHint.hidden, true);
+});
+
+test('账号冲突或保存前复查超时时，错误在可见区域，重新检测不重放保存', async () => {
+  const page = settingsPage({ accountError: '同一窗口内有多个 GitHub 账号。' });
+  const { els, current } = page;
+  await flush();
+  assert.match(els.githubStatus.textContent, /多个 GitHub 账号/);
+  assert.equal(els.githubLoginHint.hidden, false);
+  current.accountError = null;
+  els.githubRetry.click();
+  await flush();
+  current.detect = () => new Promise(() => {});
+  els.githubSave.click();
+  await flush();
+  const [timer] = page.timers;
+  timer.fn();
+  await flush();
+  assert.match(els.githubStatus.textContent, /超时/);
+  assert.equal(els.githubAI.hidden, true);
+  assert.equal(els.githubLoginHint.hidden, false);
+  current.detect = null;
+  els.githubRetry.click();
+  await flush();
+  assert.equal(els.githubAI.hidden, false);
+  assert.equal(page.types().includes('github:consent'), false);
+});
+
+test('撤权复核发现换号时不撤旧许可，显示新账号并保留下一次确认入口', async () => {
+  const page = settingsPage({ consent: true });
+  await flush();
+  page.current.account = { id: '2', name: 'other' };
+  page.els.githubDisconnect.click();
+  await flush();
+  assert.equal(page.current.removed, undefined);
+  assert.equal(page.current.consent, true);
+  assert.equal(page.els.githubDisconnect.disabled, false);
+  assert.match(page.els.githubAccount.textContent, /other/);
+  assert.match(page.els.githubAIStatus.textContent, /账号已变化/);
 });
 
 test('断开 GitHub 只撤本站权限和当前账号的 AI 许可，不清空历史或习惯', async () => {

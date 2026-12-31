@@ -6,6 +6,7 @@
   const disconnectHint = $('githubDisconnectHint');
   const status = $('githubStatus');
   const loginHint = $('githubLoginHint');
+  const retry = $('githubRetry');
   const aiBox = $('githubAI');
   const accountEl = $('githubAccount');
   const aiState = $('githubAIState');
@@ -26,6 +27,19 @@
   let aiBusy = false;
   let clearing = false; // 清除要连点两次确认，避免误触丢掉习惯记录
   let shown = null; // 当前展示的账号与许可状态，写入前用来发现账号或服务来源变化
+  let generation = 0;
+
+  // 仅给只读查询设超时。不会放弃已派发的写入或自动重做授权。
+  async function timedRead(request) {
+    let timer;
+    try {
+      return await Promise.race([request, new Promise(resolve => {
+        timer = setTimeout(() => resolve({ ok: false, error: '检测超时，请刷新 GitHub 页面后重新检测。' }), 5000);
+      })]);
+    } finally {
+      clearTimeout(timer);
+    }
+  }
 
   function setAIStatus(text, kind = '') {
     aiStatus.textContent = text;
@@ -44,6 +58,7 @@
   function renderAccount(result) {
     shown = result;
     aiBox.hidden = !result;
+    disconnect.disabled = !result || busy || aiBusy;
     if (!result) return;
     renderCatalog(result.catalogAt);
     accountEl.textContent = `当前账号：${result.account.name}`;
@@ -61,24 +76,26 @@
     syncLearning();
   }
 
-  async function loadAccount() {
-    const result = await github({ type: 'github:account' });
-    const ok = !!result?.ok && !!result.account?.id;
-    renderAccount(ok ? result : null);
-    loginHint.hidden = ok;
-    setAIStatus(ok ? '' : (result?.error || '没能确认当前 GitHub 账号。'), ok ? '' : 'err');
+  async function readAccount() {
+    const token = generation;
+    const result = await timedRead(github({ type: 'github:account' }));
+    if (token !== generation) return null;
+    if (result?.ok && /^[1-9]\d*$/.test(result.account?.id) && result.account.name) return result;
+    // AI 区在身份不明时必须隐藏，因此失败原因和重试入口放在开关下方。
+    renderAccount(null);
+    status.textContent = result?.error || '没能读取 GitHub 账号，请重新检测。';
+    loginHint.hidden = retry.disabled = false;
+    return null;
   }
 
   // 账号或服务来源变了就不能沿用刚才看到的许可，先让用户重新确认。
   async function recheck() {
-    const latest = await github({ type: 'github:account' });
-    if (!latest?.ok || !latest.account?.id) {
-      renderAccount(null);
-      loginHint.hidden = false;
-      setAIStatus(latest?.error || '没能确认当前 GitHub 账号，请刷新设置页。', 'err');
-      return null;
-    }
-    if (!shown || latest.account.id !== shown.account.id) {
+    const token = generation;
+    status.textContent = '正在复核 GitHub 账号…';
+    const latest = await readAccount();
+    if (!latest || token !== generation) return null;
+    status.textContent = 'GitHub 已启用，使用网页登录账号。';
+    if (!shown || latest.account.id !== shown.account.id || latest.account.name !== shown.account.name) {
       renderAccount(latest);
       setAIStatus('GitHub 账号已变化，已切换到新账号，请重新确认许可。', 'err');
       return null;
@@ -97,7 +114,8 @@
   }
 
   async function write(message, done) {
-    if (aiBusy || !shown) return;
+    if (busy || aiBusy || !shown) return;
+    const token = generation;
     aiBusy = true;
     saveBtn.disabled = clearBtn.disabled = true;
     consentAi.disabled = consentManual.disabled = true;
@@ -106,6 +124,7 @@
       const latest = await recheck();
       if (!latest) return;
       const result = await github({ ...message, accountId: latest.account.id, origin: latest.origin });
+      if (token !== generation) return;
       if (!result?.ok) {
         setAIStatus(result?.error || '没能保存，请重试。', 'err');
         return;
@@ -119,29 +138,47 @@
     }
   }
 
-  async function refresh(notice) {
-    try {
-      const result = await platform('platform:status');
-      if (!result?.ok) throw new Error();
-      toggle.checked = result.enabled;
-      disconnect.hidden = disconnectHint.hidden = !result.enabled;
-      disconnect.disabled = false;
-      toggle.disabled = false;
-      status.textContent = notice || (result.enabled ? 'GitHub 已启用，使用网页登录账号。' : '开启 GitHub 需要允许访问 github.com。');
-      if (result.enabled) await loadAccount();
-      else {
-        renderAccount(null);
-        loginHint.hidden = true;
-        setAIStatus('');
-      }
-    } catch {
+  async function refresh(notice = '') {
+    // 禁用、跨页设置变化或新一轮检测都必须先撤下旧许可，迟到的结果不能复活它。
+    const token = ++generation;
+    renderAccount(null);
+    setClearing(false);
+    setAIStatus('');
+    loginHint.hidden = retry.disabled = true;
+    status.textContent = '正在检查站点权限…';
+    const result = await timedRead(platform('platform:status').catch(() => null));
+    if (token !== generation) return;
+    if (!result?.ok) {
       toggle.disabled = true;
-      status.textContent = '无法检查平台状态，请刷新设置页。';
+      disconnect.hidden = disconnectHint.hidden = true;
+      status.textContent = result?.error || '无法检查平台状态，请重新检测。';
+      loginHint.hidden = retry.disabled = false;
+      return;
     }
+    toggle.disabled = false;
+    toggle.checked = result.enabled;
+    disconnect.hidden = disconnectHint.hidden = !result.enabled;
+    if (!result.enabled) {
+      status.textContent = notice || '开启 GitHub 需要允许访问 github.com。';
+      return;
+    }
+    status.textContent = 'GitHub 已启用，正在检测当前账号…';
+    const account = await readAccount();
+    if (token !== generation || !account) return;
+    renderAccount(account);
+    status.textContent = notice || 'GitHub 已启用，使用网页登录账号。';
   }
+
+  retry.addEventListener('click', () => {
+    if (!busy && !aiBusy && !retry.disabled) refresh();
+  });
 
   toggle.addEventListener('change', async () => {
     const enabled = toggle.checked;
+    generation++;
+    renderAccount(null);
+    loginHint.hidden = retry.disabled = true;
+    status.textContent = enabled ? '正在开启 GitHub…' : '正在关闭 GitHub…';
     toggle.disabled = busy = true;
     let notice;
     try {
@@ -159,36 +196,37 @@
   });
 
   disconnect.addEventListener('click', async () => {
-    if (busy || aiBusy || !toggle.checked) return;
+    if (busy || aiBusy || !toggle.checked || !shown) return;
     busy = toggle.disabled = disconnect.disabled = true;
     let notice;
     try {
       // 先撤当前账号的同意，再停用并注销脚本。不能替其他账号更改许可。
-      const account = shown && await recheck();
-      if (!account) {
-        notice = '请先打开已登录的 GitHub 页面，刷新本页核实账号后再撤回。';
-      } else {
-        if (account.consent) {
-          const result = await github({ type: 'github:consent', accountId: account.account.id,
-            consent: false, origin: account.origin, learning: false });
-          if (!result?.ok || result.consent !== false) throw new Error();
-        }
-        if (!(await platform('platform:configure', false))?.ok) throw new Error();
-        // 自定义服务可能使用同一主机，不能撤掉该服务需要的访问权限。
-        const settings = await BAF.storage.getSettings();
-        const shared = settings.baseUrl && new URL(settings.baseUrl).hostname === 'github.com';
-        const origins = shared ? [] : ['https://github.com/*'];
-        const permissions = ['scripting'];
-        await chrome.permissions.remove({ origins, permissions });
-        const grants = await chrome.permissions.getAll();
-        if (grants.permissions.includes('scripting') || origins.some(site => grants.origins.includes(site))) throw new Error();
-        notice = shared ? '已关闭 GitHub，保留 AI 服务共用的站点权限。' : '已关闭 GitHub 并撤回权限。';
+      const account = await recheck();
+      if (!account) return;
+      if (account.consent) {
+        const result = await github({ type: 'github:consent', accountId: account.account.id,
+          consent: false, origin: account.origin, learning: false });
+        if (!result?.ok || result.consent !== false) throw new Error();
       }
+      if (!(await platform('platform:configure', false))?.ok) throw new Error();
+      // 自定义服务可能使用同一主机，不能撤掉该服务需要的访问权限。
+      const settings = await BAF.storage.getSettings();
+      const shared = settings.baseUrl && new URL(settings.baseUrl).hostname === 'github.com';
+      const origins = shared ? [] : ['https://github.com/*'];
+      const permissions = ['scripting'];
+      await chrome.permissions.remove({ origins, permissions });
+      const grants = await chrome.permissions.getAll();
+      if (grants.permissions.includes('scripting') || origins.some(site => grants.origins.includes(site))) throw new Error();
+      notice = shared ? '已关闭 GitHub，保留 AI 服务共用的站点权限。' : '已关闭 GitHub 并撤回权限。';
     } catch {
       notice = '未能确认全部权限已撤回，请检查扩展管理页。';
     } finally {
       busy = false;
-      await refresh(notice);
+      if (notice) await refresh(notice);
+      else {
+        toggle.disabled = false;
+        disconnect.disabled = !shown;
+      }
     }
   });
   consentAi.addEventListener('change', () => { setClearing(false); syncLearning(); });

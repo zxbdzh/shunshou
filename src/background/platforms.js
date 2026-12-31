@@ -140,10 +140,13 @@
     if (existing.length) await chrome.scripting.updateContentScripts([script]);
     else await chrome.scripting.registerContentScripts([script]);
     await chrome.storage.local.set({ [key(id)]: true });
-    // 动态注册仅覆盖后续导航，已打开的页面也要补挂一次。
+    // 注册和开关已保存。旧页补挂不能卡住开关队列，休眠页恢复时入口会先复核启用状态。
     const tabs = await chrome.tabs.query({ url: script.matches });
-    await Promise.allSettled(tabs.filter(t => !readers.has(t.id)).map(t =>
-      chrome.scripting.executeScript({ target: { tabId: t.id }, files: script.js })));
+    for (const tab of tabs) {
+      if (!readers.has(tab.id) && !tab.discarded) {
+        chrome.scripting.executeScript({ target: { tabId: tab.id }, files: script.js }).catch(() => {});
+      }
+    }
   }
 
   // 串行处理开关与撤权，旧的授权检查不能覆盖后来的关闭。
