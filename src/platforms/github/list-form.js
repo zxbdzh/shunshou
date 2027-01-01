@@ -48,7 +48,8 @@
 
   // GitHub 的精确搜索包含当前用户的 Star 布尔值，不用星标总数、列表归属或旧页面推断。
   async function searchRepository(request) {
-    const url = origin + '/search?type=repositories&q=' + encodeURIComponent('repo:' + request.repo);
+    // GitHub 默认排除 fork，即使 repo: 指向完整仓库名也会漏掉派生仓库。
+    const url = origin + '/search?type=repositories&q=' + encodeURIComponent('repo:' + request.repo + ' fork:true');
     const doc = await read(url, 'text/html');
     if (!sameSource(request) || meta(doc, 'user-login') !== request.login ||
         meta(doc, 'octolytics-actor-id') !== request.accountId) stale();

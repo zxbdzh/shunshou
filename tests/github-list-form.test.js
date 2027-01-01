@@ -31,7 +31,10 @@ function fixture(options = {}) {
     querySelectorAll(selector) {
       if (selector.includes('blackbird-search')) {
         if (!options.search) return [];
-        const data = node({}, JSON.stringify({ payload: { blackbirdSearchRoute: route } }));
+        // 公开 fork 对照中，未包含 fork 的精确搜索正常返回零条，且没有报错。
+        const result = options.fork && state.query !== 'repo:demo/project fork:true'
+          ? { ...route, results: [], result_count: 0, page_count: 0 } : route;
+        const data = node({}, JSON.stringify({ payload: { blackbirdSearchRoute: result } }));
         return options.duplicateScript ? [data, data] : [data];
       }
       const key = /^meta\[name="([^"]+)"\]$/.exec(selector)?.[1];
@@ -84,6 +87,7 @@ function fixture(options = {}) {
     async fetch(url, opts) {
       state.calls.push({ url, opts });
       const path = new URL(url).pathname;
+      if (path === '/search') state.query = new URL(url).searchParams.get('q');
       if (path === '/search' && options.searchRedirect) return { type: 'opaqueredirect', status: 0 };
       if (opts.method === 'POST') {
         const body = opts.body;
@@ -117,6 +121,42 @@ function fixture(options = {}) {
   return { state, location, route, api: sandbox.BAF.githubListForm };
 }
 
+test('fork 和普通仓库首读、重读都按当前 Star 和实时归属返回完整目录', async () => {
+  for (const fork of [true, false]) {
+    const { api, state, route, location } = fixture({ search: true, fork, members: [], result: { starred_by_current_user: false } });
+    location.href = origin + '/' + request.repo;
+    const detail = { ...request, href: location.href, itemId: undefined };
+    for (const starred of [false, true]) {
+      route.results[0].starred_by_current_user = starred;
+      state.members = starred ? ['12'] : [];
+      const result = await api.inspect(detail);
+      assert.equal(result?.complete, true, JSON.stringify({ fork, starred, query: state.query }));
+      assert.equal(result.item.id, '42');
+      assert.equal(result.details.starred, starred);
+      assert.deepEqual(Array.from(result.collections, c => c.id), ['list-11', 'list-12']);
+      assert.deepEqual([...result.membershipIds], starred ? ['list-12'] : []);
+    }
+    assert.equal(state.writes.length, 0);
+  }
+});
+
+test('fork 的上游结果、上游表单和读取中跳转都不能产生可写快照', async () => {
+  const href = origin + '/demo/project';
+  for (const patch of [{ repository: { owner_login: 'upstream' } }, { action: '/upstream/project/lists' },
+    { verify: { repositoryId: 81 } }]) {
+    const { api, state, location } = fixture({ search: true, fork: true, ...patch });
+    location.href = href;
+    assert.equal((await api.inspect({ ...request, href }))?.stale, true);
+    assert.equal(state.writes.length, 0);
+  }
+  const { api, state, location } = fixture({ search: true, fork: true });
+  location.href = href;
+  const reading = api.inspect({ ...request, href });
+  location.href = origin + '/upstream/project';
+  assert.equal((await reading).stale, true);
+  assert.equal(state.writes.length, 0);
+});
+
 test('精确搜索首读、追加和移出各取新证据，仓库首页不可用也不访问它', async () => {
   const { api, state } = fixture({ search: true, repoRedirect: true });
   const first = await api.inspect({ ...request, itemId: undefined });
@@ -136,7 +176,7 @@ test('精确搜索首读、追加和移出各取新证据，仓库首页不可�
     assert.deepEqual([...after.membershipIds], type === 'add' ? ['list-11', 'list-12'] : ['list-11']);
   }
   assert.equal(state.calls.filter(c => c.url === origin + '/demo/project').length, 0);
-  assert.equal(state.calls.filter(c => c.url === origin + '/search?type=repositories&q=repo%3Ademo%2Fproject').length, 7);
+  assert.equal(state.calls.filter(c => c.url === origin + '/search?type=repositories&q=repo%3Ademo%2Fproject%20fork%3Atrue').length, 7);
   assert.ok(state.calls.filter(c => !c.opts.method).every(c => c.opts.cache === 'no-store' && c.opts.redirect === 'manual'));
   assert.equal(state.writes.length, 2);
 });

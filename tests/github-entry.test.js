@@ -732,6 +732,47 @@ test('禁用消息卸载入口并允许重新注入，未完成请求被取消',
   assert.equal(env.chrome.listeners.length, 1);
 });
 
+test('fork 详情不跟随上游链接，切到上游后迟到的目录和快照不能覆盖新仓库', async () => {
+  const fork = 'octo/demo', parent = 'upstream/demo';
+  const { env, toolbar, starButton } = createRepoPage({ repo: fork });
+  const meta = env.document.metas;
+  meta['octolytics-actor-id'] = '5';
+  meta['octolytics-dimension-repository_parent_nwo'] = parent;
+  const link = new Node('a');
+  link.setAttribute('href', '/' + parent);
+  toolbar.appendChild(link);
+  const old = deferred();
+  env.chrome.state.prepare = m => m.repo === fork ? old.promise : Promise.resolve({
+    ok: true, snapshot: snapshot(parent, { starred: true })
+  });
+  const sandbox = load(env);
+  await flush();
+  findEntry(toolbar).dispatch('click', { isTrusted: true });
+  const first = env.chrome.sent.find(m => m.type === 'platform:prepare');
+  assert.equal(first.repo, fork);
+  const preview = { type: 'github:catalog', requestId: first.requestId, repo: fork, accountId: '5',
+    collections: [{ id: 'L1', title: '旧目录' }] };
+  env.chrome.listeners[0](preview);
+  assert.match(textOf(findPanel(env.document).__shadow), /上次读取/);
+
+  env.location.pathname = '/' + parent;
+  meta['octolytics-dimension-repository_nwo'] = parent;
+  delete meta['octolytics-dimension-repository_parent_nwo'];
+  starButton.setAttribute('aria-label', 'Unstar ' + parent);
+  sandbox.BAF.githubEntry.sync();
+  assert.ok(env.chrome.sent.some(m => m.type === 'platform:cancel' && m.requestId === first.requestId));
+  findEntry(toolbar).dispatch('click', { isTrusted: true });
+  await flush();
+  env.chrome.listeners[0](preview);
+  old.resolve({ ok: true, snapshot: snapshot(fork, { membershipIds: [] }) });
+  await flush();
+  const text = textOf(findPanel(env.document).__shadow);
+  assert.ok(text.includes(parent));
+  assert.ok(text.includes('已加入 1 / 1'));
+  assert.doesNotMatch(text, /旧目录|未 Star|上次读取/);
+  assert.ok(!env.chrome.sent.some(m => m.type === 'github:save'));
+});
+
 test('目录预览只接受同一账号、请求号和仓库，数字账号变更即移除面板', async () => {
   const { env, toolbar } = createRepoPage();
   env.document.metas['octolytics-actor-id'] = '5';
